@@ -38,11 +38,20 @@ namespace ServicesPresentation.Controllers
         }
 
         [HttpGet("doctor-profiles")]
-
-        public async Task<ActionResult<IEnumerable<DoctorProfileDto>>> GetDoctorProfiles(CancellationToken cancellationToken)
+        public async Task<IActionResult> GetDoctorProfiles(CancellationToken cancellationToken)
         {
             var profiles = await _servicesService.GetAllDoctorProfilesAsync(cancellationToken);
             return Ok(profiles);
+        }
+
+        [HttpPost("doctor-profiles")]
+        public async Task<IActionResult> CreateDoctorProfile([FromBody] CreateDoctorProfileDto profileDto, CancellationToken cancellationToken)
+        {
+            var created = await _servicesService.CreateDoctorProfileAsync(profileDto, cancellationToken);
+            if (!created)
+                return BadRequest(new { message = "Doctor profile creation failed." });
+
+            return Created();
         }
     }
 }

@@ -1,8 +1,10 @@
-﻿using Entities.Contracts;
+﻿using AutoMapper;
+using Entities.Contracts;
 using Entities.Models;
-using Service.Shared.DataTransferObjects;
+using Microsoft.Extensions.Logging;
 using Service.Contracts;
-using AutoMapper;
+using Service.Shared.DataTransferObjects;
+
 
 namespace Service
 {
@@ -10,11 +12,13 @@ namespace Service
     {
         private readonly IServicesRepository _repository;
         private readonly IMapper _mapper;
+        private readonly ILogger<ServicesService> _logger;
 
-        public ServicesService(IServicesRepository repository, IMapper mapper)
+        public ServicesService(IServicesRepository repository, IMapper mapper, ILogger<ServicesService> logger)
         {
             _repository = repository;
             _mapper = mapper;
+            _logger = logger;
         }
 
         public async Task<IEnumerable<BookedTimeSegmentDto>> GetDoctorBookedSegmentsAsync(Guid doctorId, DateOnly? date = null, CancellationToken cancellationToken = default)
@@ -34,7 +38,7 @@ namespace Service
             var segment = _mapper.Map<BookedTimeSegment>(dto);
             segment.Id = Guid.NewGuid();
 
-            _repository.Add(segment);
+            _repository.AddBookedSegment(segment);
             await _repository.SaveChangesAsync(cancellationToken);
 
             return true;
@@ -44,6 +48,28 @@ namespace Service
         {
             var profiles = await _repository.GetAllDoctorProfilesAsync(cancellationToken);
             return _mapper.Map<IEnumerable<DoctorProfileDto>>(profiles);
+        }
+
+        public async Task<bool> CreateDoctorProfileAsync(CreateDoctorProfileDto dto, CancellationToken cancellationToken = default)
+        {
+            if (dto.AppointmentDuration <= 0)
+            {
+                throw new ArgumentException("AppointmentDuration must be greater than 0.");
+            }
+
+            var profile = _mapper.Map<DoctorProfile>(dto);
+            profile.Id = Guid.NewGuid();
+            try
+            {
+                _repository.AddDoctorProfile(profile);
+                await _repository.SaveChangesAsync(cancellationToken);
+            }
+            catch
+            {
+                return false;
+            }
+
+            return true;
         }
     }
 }

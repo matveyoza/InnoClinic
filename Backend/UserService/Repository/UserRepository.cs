@@ -2,7 +2,7 @@
 using Entities.Models;
 using Microsoft.EntityFrameworkCore;
 using Repository.Persistence;
-using Service.Shared.Constants;
+using InnoClinic.Shared.Constants;
 
 namespace Repository
 {

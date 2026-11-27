@@ -21,7 +21,9 @@ namespace Repository
 
             modelBuilder.Entity<DoctorProfile>(entity =>
             {
-                entity.Property(e => e.Specialty).IsRequired().HasMaxLength(100);
+                entity.Property(e => e.FirstName).IsRequired().HasMaxLength(25);
+                entity.Property(e => e.LastName).IsRequired().HasMaxLength(25);
+                entity.Property(e => e.Specialty).IsRequired().HasMaxLength(25);
             });
         }
     }

@@ -13,7 +13,7 @@ import {
 import { AppointmentStatus } from "../../types/enums/appointmentStatus";
 import type { Appointment } from "../../types/appointment";
 import { useUserStore } from "../../store/useUser";
-import { userApi } from "../../api/axios";
+import { servicesApi } from "../../api/axios";
 import type { DoctorDto } from "../../dto/DoctorDto";
 import toast from "react-hot-toast";
 
@@ -94,7 +94,7 @@ export const CreateAppointmentTab = ({
     const fetchDoctors = async () => {
       setIsLoadingDoctors(true);
       try {
-        const response = await userApi.get<DoctorDto[]>("/doctors");
+        const response = await servicesApi.get<DoctorDto[]>("/doctor-profiles");
         setDoctors(response.data);
         toast.success("Doctors loaded successfully");
       } catch (error) {

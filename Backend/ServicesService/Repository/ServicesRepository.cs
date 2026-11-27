@@ -33,7 +33,7 @@ namespace Repository
         public async Task<bool> HasOverlapAsync(Guid doctorId, DateOnly date, TimeOnly startTime, CancellationToken cancellationToken = default) =>
             await _context.BookedTimeSegments.AnyAsync(s => s.DoctorId == doctorId && s.Date == date, cancellationToken);
 
-        public void Add(BookedTimeSegment segment) =>
+        public void AddBookedSegment(BookedTimeSegment segment) =>
             _context.BookedTimeSegments.Add(segment);
 
         public async Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
@@ -41,5 +41,8 @@ namespace Repository
 
         public async Task<IEnumerable<DoctorProfile>> GetAllDoctorProfilesAsync(CancellationToken cancellationToken = default) =>
             await _context.DoctorProfiles.AsNoTracking().ToListAsync(cancellationToken);
+
+        public void AddDoctorProfile(DoctorProfile profile) =>
+            _context.DoctorProfiles.Add(profile);
     }
 }

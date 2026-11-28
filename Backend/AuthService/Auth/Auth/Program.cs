@@ -21,7 +21,12 @@ builder.Services.ConfigureCors(builder.Configuration);
 
 builder.Services.AddHttpClient("UserService", client =>
 {
-    client.BaseAddress = new Uri(builder.Configuration["Services:UserServiceUrl"] ?? AppConstants.UserServiceUrl);
+    client.BaseAddress = new Uri(AppConstants.UserServiceUrl);
+});
+
+builder.Services.AddHttpClient("ServicesService", client =>
+{
+    client.BaseAddress = new Uri(AppConstants.ServicesServiceUrl);
 });
 
 builder.Services.AddScoped<IAuthService, AuthService>();

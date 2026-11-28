@@ -12,5 +12,6 @@ namespace Service.Shared.DataTransferObjects
         public string Role { get; init; } = AppRoles.Patient;
         public string? Specialty { get; init; }
         public int? RoomNumber { get; init; }
+        public int? AppointmentDuration { get; init; }
     }
 }

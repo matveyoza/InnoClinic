@@ -120,16 +120,16 @@ public class AuthService : IAuthService
         return new TokenDto { AccessToken = accessToken };
     }
 
-    private async Task<bool> CreateUserProfileAsync(UserProfileCreationDto profileDto)
+    private async Task<bool> CreateUserProfileAsync(UserProfileCreationDto profileDto, DoctorProfileCreation? doctorDto = null)
     {
         try
         {
-            var client = _httpClientFactory.CreateClient("UserService");
+            var userClient = _httpClientFactory.CreateClient("UserService");
             var jsonString = JsonSerializer.Serialize(profileDto);
             var httpContent = new StringContent(jsonString, Encoding.UTF8, "application/json");
 
-            var response = await client.PostAsync($"{AppConstants.ApiRoute}/users/profile", httpContent);
-            return response.IsSuccessStatusCode;
+            var userResponse = await userClient.PostAsync($"{AppConstants.ApiRoute}/users/profile", httpContent);
+            return userResponse.IsSuccessStatusCode;
         }
         catch (Exception ex)
         {

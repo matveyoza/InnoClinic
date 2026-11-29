@@ -15,7 +15,7 @@ namespace Service.Mapping
             CreateMap<UserForRegistrationDto, UserProfileCreationDto>()
                 .ForMember(dest => dest.Id, opt => opt.Ignore());
 
-            CreateMap<UserForRegistrationDto, DoctorProfileCreation>();
+            CreateMap<UserForRegistrationDto, DoctorProfileCreationDto>();
         }
     }
 }

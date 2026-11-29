@@ -56,13 +56,16 @@ public class AuthService : IAuthService
             return false;
         }
 
-        var profileDto = _mapper.Map<UserProfileCreationDto>(registerDto);
-        profileDto.Id = user.Id;
-        profileDto.Role = assignedRole;
+        var userProfileDto = _mapper.Map<UserProfileCreationDto>(registerDto);
+        var doctorProfileDto = _mapper.Map<DoctorProfileCreationDto>(registerDto);
+        userProfileDto.Id = user.Id;
+        userProfileDto.Role = assignedRole;
+        doctorProfileDto.UserId = user.Id;
 
-        var profileCreated = await CreateUserProfileAsync(profileDto);
+        var userProfileCreated = await CreateUserProfileAsync(userProfileDto);
+        var doctorProfileCreated = await CreateDoctorProfileAsync(doctorProfileDto);
 
-        if (!profileCreated)
+        if (!userProfileCreated || !doctorProfileCreated)
         {
             await _userManager.DeleteAsync(user);
             _logger.LogError("User profile creation failed for {Email}. Rolled back user {Id}.", registerDto.Email, user.Id);
@@ -120,20 +123,44 @@ public class AuthService : IAuthService
         return new TokenDto { AccessToken = accessToken };
     }
 
-    private async Task<bool> CreateUserProfileAsync(UserProfileCreationDto profileDto, DoctorProfileCreation? doctorDto = null)
+    private async Task<bool> CreateUserProfileAsync(UserProfileCreationDto userDto)
     {
         try
         {
             var userClient = _httpClientFactory.CreateClient("UserService");
-            var jsonString = JsonSerializer.Serialize(profileDto);
-            var httpContent = new StringContent(jsonString, Encoding.UTF8, "application/json");
 
-            var userResponse = await userClient.PostAsync($"{AppConstants.ApiRoute}/users/profile", httpContent);
+            var userJsonString = JsonSerializer.Serialize(userDto);
+
+            var userHttpContent = new StringContent(userJsonString, Encoding.UTF8, "application/json");
+
+            var userResponse = await userClient.PostAsync($"{AppConstants.ApiRoute}/users/profile", userHttpContent);
+
             return userResponse.IsSuccessStatusCode;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to connect to UserService when creating profile for {UserId}", profileDto.Id);
+            _logger.LogError(ex, "Failed to connect to UserService when creating profile for {UserId}", userDto.Id);
+            return false;
+        }
+    }
+
+    private async Task<bool> CreateDoctorProfileAsync(DoctorProfileCreationDto doctorDto)
+    {
+        try
+        {
+            var servicesClient = _httpClientFactory.CreateClient("ServicesService");
+
+            var servicesJsonString = JsonSerializer.Serialize(doctorDto);
+
+            var servicesHttpContent = new StringContent(servicesJsonString, Encoding.UTF8, "application/json");
+
+            var servicesResponse = await servicesClient.PostAsync($"{AppConstants.ApiRoute}/services/doctor-profiles", servicesHttpContent);
+
+            return servicesResponse.IsSuccessStatusCode;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to connect to ServicesService when creating profile for {UserId}", doctorDto.UserId);
             return false;
         }
     }

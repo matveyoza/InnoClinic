@@ -17,7 +17,6 @@ namespace Repository.Persistence
 
             modelBuilder.ConfigureUser();
             modelBuilder.SeedRoles();
-            modelBuilder.ConfigureDoctorProfile();
         }
     }
 }

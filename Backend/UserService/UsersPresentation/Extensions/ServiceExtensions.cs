@@ -1,5 +1,4 @@
-﻿using Entities.Contracts;
-using Entities.Models;
+﻿using Entities.Models;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -32,9 +31,6 @@ namespace Backend.Extensions
             services.AddDbContext<UserDbContext>(opts =>
                 opts.UseSqlServer(connectionString));
         }
-
-        public static IServiceCollection ConfigureRepository(this IServiceCollection services) =>
-           services.AddScoped<IUserRepository, UserRepository>();
 
         public static IServiceCollection ConfigureService(this IServiceCollection services) =>
            services.AddScoped<IUserService, UserService>();

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Service.Contracts;
 using Service.Shared.DataTransferObjects;
 using InnoClinic.Shared.Constants;
+using Repository.Migrations;
 
 namespace ServicesPresentation.Controllers
 {
@@ -17,7 +18,7 @@ namespace ServicesPresentation.Controllers
             _servicesService = servicesService;
         }
 
-        [HttpGet("doctor/{doctorId:guid}")]
+        [HttpGet("time-segments/{doctorId:guid}")]
         [Authorize(Roles = $"{AppRoles.Admin},{AppRoles.Patient}")]
         public async Task<IActionResult> GetByDoctor(Guid doctorId, [FromQuery] DateOnly? date, CancellationToken cancellationToken)
         {
@@ -25,7 +26,7 @@ namespace ServicesPresentation.Controllers
             return Ok(segments);
         }
 
-        [HttpPost]
+        [HttpPost("time-segments")]
         [Authorize(Roles = $"{AppRoles.Admin},{AppRoles.Patient}")]
         public async Task<IActionResult> BookSegment([FromBody] BookTimeSegmentDto dto, CancellationToken cancellationToken)
         {

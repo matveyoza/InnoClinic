@@ -14,7 +14,6 @@ builder.Services.ConfigureCors(builder.Configuration);
 
 builder.Services.ConfigureSqlContext();
 
-builder.Services.ConfigureRepository();
 builder.Services.ConfigureService();
 
 builder.Services.AddControllers();

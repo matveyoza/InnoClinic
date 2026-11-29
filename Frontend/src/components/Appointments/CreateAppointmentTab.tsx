@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -9,6 +9,7 @@ import {
   MdDescription,
   MdKeyboardArrowDown,
   MdCheck,
+  MdAccessTime,
 } from "react-icons/md";
 import { AppointmentStatus } from "../../types/enums/appointmentStatus";
 import type { Appointment } from "../../types/appointment";
@@ -16,6 +17,22 @@ import { useUserStore } from "../../store/useUser";
 import { servicesApi } from "../../api/axios";
 import type { DoctorDto } from "../../dto/DoctorDto";
 import toast from "react-hot-toast";
+import type { BookedTimeSegmentDto } from "../../dto/BookedTimeSegmentDto";
+
+const WORK_DAY_START_MINUTES = 8 * 60;
+const WORK_DAY_END_MINUTES = 17 * 60;
+const DEFAULT_DURATION_MINUTES = 30;
+
+const toMinutes = (timeStr: string): number => {
+  const [hours, minutes] = timeStr.split(":").map(Number);
+  return hours * 60 + minutes;
+};
+
+const formatMinutesToTime = (totalMinutes: number): string => {
+  const hours = String(Math.floor(totalMinutes / 60)).padStart(2, "0");
+  const minutes = String(totalMinutes % 60).padStart(2, "0");
+  return `${hours}:${minutes}`;
+};
 
 const appointmentDocumentSchema = z.object({
   id: z.string(),
@@ -25,12 +42,12 @@ const appointmentDocumentSchema = z.object({
 });
 
 const createAppointmentSchema = z.object({
-  doctorId: z.string().uuid("Must be a valid UUID").min(1, "Please select a doctor"),
+  doctorId: z.string().min(1, "Please select a doctor"),
   doctorName: z.string().min(1, "Doctor is required"),
   doctorSpecialty: z.string().min(1, "Specialty is required"),
   doctorAvatarUrl: z.string().url("Must be a valid URL").or(z.literal("")).optional(),
   date: z.string().min(1, "Date is required"),
-  time: z.string().min(1, "Time is required"),
+  time: z.string().min(1, "Please choose a time slot"),
   room: z.number().min(1, "Room number must be greater than 0").nullable(),
   status: z.enum([
     AppointmentStatus.Upcoming,
@@ -61,6 +78,10 @@ export const CreateAppointmentTab = ({
   const [isLoadingDoctors, setIsLoadingDoctors] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
+  const [isTimeModalOpen, setIsTimeModalOpen] = useState(false);
+  const [bookedSegments, setBookedSegments] = useState<BookedTimeSegmentDto[]>([]);
+  const [isLoadingSlots, setIsLoadingSlots] = useState(false);
+
   const {
     register,
     handleSubmit,
@@ -86,7 +107,21 @@ export const CreateAppointmentTab = ({
   const documents = watch("documents");
   const selectedDoctorId = watch("doctorId");
   const selectedDoctorName = watch("doctorName");
+  const selectedDate = watch("date");
+  const selectedTime = watch("time");
   const roomValue = watch("room");
+
+  const getDoctorKey = (doc: DoctorDto) => doc.userId || doc.id;
+
+  const selectedDoctor = useMemo(
+    () => doctors.find((doc) => getDoctorKey(doc) === selectedDoctorId),
+    [doctors, selectedDoctorId]
+  );
+
+  const appointmentDuration =
+    selectedDoctor?.appointmentDuration && selectedDoctor.appointmentDuration > 0
+      ? selectedDoctor.appointmentDuration
+      : DEFAULT_DURATION_MINUTES;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -96,7 +131,6 @@ export const CreateAppointmentTab = ({
       try {
         const response = await servicesApi.get<DoctorDto[]>("/doctor-profiles");
         setDoctors(response.data);
-        toast.success("Doctors loaded successfully");
       } catch (error) {
         console.error("Failed to fetch doctors:", error);
         toast.error("Failed to load doctors. Please check your connection.");
@@ -118,6 +152,32 @@ export const CreateAppointmentTab = ({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  const timeSlots = useMemo(() => {
+    const slots: { start: string; end: string; isBooked: boolean }[] = [];
+
+    for (
+      let startMin = WORK_DAY_START_MINUTES;
+      startMin + appointmentDuration <= WORK_DAY_END_MINUTES;
+      startMin += appointmentDuration
+    ) {
+      const endMin = startMin + appointmentDuration;
+
+      const isBooked = bookedSegments.some((seg) => {
+        const bookedStart = toMinutes(seg.startTime);
+        const bookedEnd = toMinutes(seg.endTime);
+        return bookedStart < endMin && startMin < bookedEnd;
+      });
+
+      slots.push({
+        start: formatMinutesToTime(startMin),
+        end: formatMinutesToTime(endMin),
+        isBooked,
+      });
+    }
+
+    return slots;
+  }, [appointmentDuration, bookedSegments]);
+
   if (!isOpen) return null;
 
   const formatDoctorName = (doc: DoctorDto) => {
@@ -129,13 +189,49 @@ export const CreateAppointmentTab = ({
   const handleSelectDoctor = (doc: DoctorDto) => {
     const formattedName = formatDoctorName(doc);
 
-    setValue("doctorId", doc.id, { shouldValidate: true });
+    setValue("doctorId", getDoctorKey(doc), { shouldValidate: true });
     setValue("doctorName", formattedName, { shouldValidate: true });
     setValue("doctorSpecialty", doc.specialty ?? "", { shouldValidate: true });
     setValue("room", doc.roomNumber ?? null, { shouldValidate: true });
     setValue("doctorAvatarUrl", doc.avatarUrl || "", { shouldValidate: true });
+    setValue("time", "");
 
     setIsDropdownOpen(false);
+  };
+
+  const dateRegistration = register("date", {
+    onChange: () => {
+      setValue("time", "");
+    },
+  });
+
+  const handleOpenTimeModal = async () => {
+    if (!selectedDoctorId || !selectedDate) {
+      toast.error("Please select a doctor and date first.");
+      return;
+    }
+
+    setIsTimeModalOpen(true);
+    setIsLoadingSlots(true);
+
+    try {
+      const response = await servicesApi.get<BookedTimeSegmentDto[]>(
+        `/time-segments/${selectedDoctorId}`,
+        { params: { date: selectedDate } }
+      );
+      setBookedSegments(response.data);
+    } catch (error) {
+      console.error("Failed to fetch booked segments:", error);
+      toast.error("Failed to load booked time slots.");
+      setBookedSegments([]);
+    } finally {
+      setIsLoadingSlots(false);
+    }
+  };
+
+  const handleSelectTimeSlot = (slotStart: string) => {
+    setValue("time", slotStart, { shouldValidate: true });
+    setIsTimeModalOpen(false);
   };
 
   const handleFileUpload = (files: FileList | null) => {
@@ -165,7 +261,18 @@ export const CreateAppointmentTab = ({
       return;
     }
 
+    const startMinutes = toMinutes(data.time);
+    const startTimeFormatted = `${data.time}:00`;
+    const endTimeFormatted = `${formatMinutesToTime(startMinutes + appointmentDuration)}:00`;
+
     try {
+      await servicesApi.post("/time-segments", {
+        doctorId: data.doctorId,
+        date: data.date,
+        startTime: startTimeFormatted,
+        endTime: endTimeFormatted,
+      });
+
       await onSave({
         patientId: user.id,
         patientName: user.userName,
@@ -183,15 +290,24 @@ export const CreateAppointmentTab = ({
 
       reset();
       onClose();
-    } catch {
+    } catch (error: any) {
+      if (error?.response?.status === 409) {
+        toast.error("This time slot was just booked. Please choose another time.");
+        setValue("time", "");
+      } else {
+        toast.error("Failed to save appointment.");
+      }
     }
   };
 
   const handleModalClose = () => {
     setIsDropdownOpen(false);
+    setIsTimeModalOpen(false);
     reset();
     onClose();
   };
+
+  const canChooseTime = Boolean(selectedDoctorId && selectedDate);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -267,7 +383,8 @@ export const CreateAppointmentTab = ({
                   </li>
                 ) : (
                   doctors.map((doc) => {
-                    const isSelected = doc.id === selectedDoctorId;
+                    const docKey = getDoctorKey(doc);
+                    const isSelected = docKey === selectedDoctorId;
                     return (
                       <li
                         key={doc.id}
@@ -286,6 +403,7 @@ export const CreateAppointmentTab = ({
                           </p>
                           <p className="text-xs text-slate-400 truncate">
                             {doc.specialty} • Room {doc.roomNumber}
+                            {doc.appointmentDuration ? ` • ${doc.appointmentDuration} min` : ""}
                           </p>
                         </div>
                         {isSelected && (
@@ -356,7 +474,7 @@ export const CreateAppointmentTab = ({
                     ? "border-red-500 focus:ring-red-500/20 focus:border-red-500"
                     : "border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
                 }`}
-                {...register("date")}
+                {...dateRegistration}
               />
               {errors.date && (
                 <p className="text-red-500 text-xs font-medium mt-1">
@@ -369,15 +487,29 @@ export const CreateAppointmentTab = ({
               <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
                 Time
               </label>
-              <input
-                type="time"
-                className={`w-full px-3.5 py-2 text-sm border rounded-lg transition-all ${
-                  errors.time
-                    ? "border-red-500 focus:ring-red-500/20 focus:border-red-500"
-                    : "border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
+              <button
+                type="button"
+                disabled={!canChooseTime}
+                onClick={handleOpenTimeModal}
+                className={`w-full px-3.5 py-2 text-sm border rounded-lg flex items-center justify-between transition-all ${
+                  !canChooseTime
+                    ? "bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed"
+                    : errors.time
+                      ? "bg-white border-red-500 text-slate-700 cursor-pointer"
+                      : selectedTime
+                        ? "bg-white border-emerald-600 text-slate-800 font-medium cursor-pointer"
+                        : "bg-white border-slate-200 hover:border-emerald-500 text-slate-600 cursor-pointer"
                 }`}
-                {...register("time")}
-              />
+              >
+                <span>
+                  {selectedTime
+                    ? selectedTime
+                    : canChooseTime
+                      ? "Choose the time"
+                      : "Select doctor & date"}
+                </span>
+                <MdAccessTime className="w-4 h-4 text-slate-400 shrink-0" />
+              </button>
               {errors.time && (
                 <p className="text-red-500 text-xs font-medium mt-1">
                   {errors.time.message}
@@ -465,6 +597,67 @@ export const CreateAppointmentTab = ({
             </button>
           </div>
         </form>
+
+        {isTimeModalOpen && (
+          <div
+            className="absolute inset-0 z-40 flex items-center justify-center p-5 bg-slate-900/35 backdrop-blur-[1px]"
+            onClick={() => setIsTimeModalOpen(false)}
+          >
+            <div
+              className="w-full max-w-md bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden flex flex-col max-h-[80%]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-800">
+                    Choose Appointment Time
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    {selectedDate} • 08:00–17:00 ({appointmentDuration} min segments)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsTimeModalOpen(false)}
+                  className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 cursor-pointer"
+                >
+                  <MdClose className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-4 overflow-y-auto">
+                {isLoadingSlots ? (
+                  <p className="text-xs text-slate-400 text-center py-8">
+                    Loading doctor's schedule...
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {timeSlots.map((slot) => {
+                      const isChosen = selectedTime === slot.start;
+                      return (
+                        <button
+                          key={slot.start}
+                          type="button"
+                          disabled={slot.isBooked}
+                          onClick={() => handleSelectTimeSlot(slot.start)}
+                          className={`py-2 px-2.5 rounded-lg text-xs font-semibold border transition-all ${
+                            slot.isBooked
+                              ? "bg-slate-200 text-slate-400 border-slate-200 cursor-not-allowed"
+                              : isChosen
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-600 ring-2 ring-emerald-500/20 cursor-pointer"
+                                : "bg-white text-slate-700 border-slate-200 hover:border-emerald-500 hover:text-emerald-700 cursor-pointer"
+                          }`}
+                        >
+                          {slot.start} - {slot.end}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </aside>
     </div>
   );

@@ -5,7 +5,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Service.Contracts;
 using Service.Shared.DataTransferObjects;
-using Entities.Contracts;
 
 namespace Service
 {
@@ -16,14 +15,12 @@ namespace Service
         private readonly IMapper _mapper;
 
         private readonly ILogger<UserService> _logger;
-        private readonly IUserRepository _repository;
 
-        public UserService(UserManager<User> userManager, IMapper mapper, ILogger<UserService> logger, IUserRepository repository)
+        public UserService(UserManager<User> userManager, IMapper mapper, ILogger<UserService> logger)
         {
             _userManager = userManager;
             _mapper = mapper;
             _logger = logger;
-            _repository = repository;
         }
 
         public async Task<IEnumerable<UserDto>> GetUsersAsync(CancellationToken cancellationToken)
@@ -49,25 +46,9 @@ namespace Service
             return userDto;
         }
 
-        public async Task<IEnumerable<UserDto>> GetDoctorsAsync(CancellationToken cancellationToken)
-        {
-            var doctors = await _repository.GetDoctorsAsync(cancellationToken);
-
-            return _mapper.Map<IEnumerable<UserDto>>(doctors);
-        }
-
         public async Task<bool> CreateUserProfileAsync(UserProfileDto profileDto)
         {
             var user = _mapper.Map<User>(profileDto);
-
-            if (!string.IsNullOrWhiteSpace(profileDto.Specialty))
-            {
-                user.DoctorProfile = new DoctorProfile
-                {
-                    Specialty = profileDto.Specialty,
-                    RoomNumber = profileDto.RoomNumber ?? null
-                };
-            }
 
             var result = await _userManager.CreateAsync(user);
 

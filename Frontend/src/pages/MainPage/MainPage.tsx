@@ -14,6 +14,23 @@ export const mainPageLoader = async (): Promise<Appointment[]> => {
   return response.data;
 };
 
+const isPastAppointment = (app: Appointment): boolean => {
+  if (!app.date) return false;
+  const dateOnly = app.date.split('T')[0];
+  const rawTime = app.time || '23:59:59';
+  const normalizedTime = rawTime.length === 5 ? `${rawTime}:00` : rawTime;
+
+  const appointmentDateTime = new Date(`${dateOnly}T${normalizedTime}`);
+  if (Number.isNaN(appointmentDateTime.getTime())) return false;
+
+  return appointmentDateTime < new Date();
+};
+
+const isUpcomingStatus = (status: Appointment['status']): boolean =>
+  status === AppointmentStatus.Upcoming ||
+  String(status).toLowerCase() === 'upcoming' ||
+  Number(status) === 0;
+
 export const MainPage = () => {
   const user = useUserStore((state) => state.user);
   const hasRole = useUserStore((state) => state.hasRole);
@@ -45,9 +62,15 @@ export const MainPage = () => {
     }
   };
 
-  const upcomingCount = appointments.filter(
-    (app) =>
-      app.status === AppointmentStatus.Upcoming
+  // Express past "Upcoming" appointments as "Cancelled"
+  const normalizedAppointments: Appointment[] = appointments.map((app) =>
+    isUpcomingStatus(app.status) && isPastAppointment(app)
+      ? { ...app, status: AppointmentStatus.Cancelled }
+      : app
+  );
+
+  const upcomingCount = normalizedAppointments.filter(
+    (app) => app.status === AppointmentStatus.Upcoming
   ).length;
 
   const pageTitle = isAdmin
@@ -107,8 +130,8 @@ export const MainPage = () => {
             <div className="py-12 text-center text-slate-400 font-medium animate-pulse">
               Refreshing appointments...
             </div>
-          ) : appointments.length > 0 ? (
-            appointments.map((appointment) => (
+          ) : normalizedAppointments.length > 0 ? (
+            normalizedAppointments.map((appointment) => (
               <AppointmentCard key={appointment.id} appointment={appointment} />
             ))
           ) : (

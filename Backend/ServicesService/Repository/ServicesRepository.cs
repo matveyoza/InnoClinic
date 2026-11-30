@@ -30,8 +30,16 @@ namespace Repository
                 .ToListAsync(cancellationToken);
         }
 
-        public async Task<bool> HasOverlapAsync(Guid doctorId, DateOnly date, TimeOnly startTime, CancellationToken cancellationToken = default) =>
-            await _context.BookedTimeSegments.AnyAsync(s => s.DoctorId == doctorId && s.Date == date, cancellationToken);
+        public async Task<DoctorProfile?> GetDoctorProfileByUserIdAsync(Guid userId,CancellationToken cancellationToken = default) =>
+            await _context.DoctorProfiles.AsNoTracking().FirstOrDefaultAsync(p => p.UserId == userId, cancellationToken);
+
+        public async Task<bool> HasOverlapAsync(Guid doctorId, DateOnly date, TimeOnly startTime, int durationMinutes, CancellationToken cancellationToken = default)
+        {
+            var endTime = startTime.AddMinutes(durationMinutes);
+
+            return await _context.BookedTimeSegments.AnyAsync(s => s.DoctorId == doctorId && s.Date == date &&s.StartTime < endTime && startTime < s.StartTime.AddMinutes(durationMinutes),
+                cancellationToken);
+        }
 
         public void AddBookedSegment(BookedTimeSegment segment) =>
             _context.BookedTimeSegments.Add(segment);

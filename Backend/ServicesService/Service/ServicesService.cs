@@ -30,7 +30,16 @@ namespace Service
 
         public async Task<bool> BookTimeSegmentAsync(BookTimeSegmentDto dto, CancellationToken cancellationToken = default)
         {
-            var isOverlapping = await _repository.HasOverlapAsync(dto.DoctorId, dto.Date, dto.StartTime, cancellationToken);
+            var appointmentStart = dto.Date.ToDateTime(dto.StartTime);
+            if (appointmentStart <= DateTime.Now)
+                return false;
+
+                var doctorProfile = await _repository.GetDoctorProfileByUserIdAsync(dto.DoctorId, cancellationToken);
+
+            if (doctorProfile is null)
+                return false;
+
+            var isOverlapping = await _repository.HasOverlapAsync(dto.DoctorId, dto.Date, dto.StartTime, doctorProfile.AppointmentDuration, cancellationToken);
 
             if (isOverlapping)
                 return false;

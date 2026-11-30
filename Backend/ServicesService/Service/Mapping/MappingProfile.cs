@@ -14,7 +14,8 @@ namespace Service.Mapping
             CreateMap<CreateDoctorProfileDto, DoctorProfile>()
                 .ForMember(dest => dest.Id, opt => opt.Ignore());
 
-            CreateMap<DoctorProfile, DoctorProfileDto>();
+            CreateMap<DoctorProfile, DoctorProfileDto>()
+                .ForMember(dest => dest.Id, opt => opt.MapFrom(src => src.UserId));
         }
     }
 }

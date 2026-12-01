@@ -1,6 +1,7 @@
 ﻿using Entities.Contracts;
 using Entities.Models;
 using Microsoft.EntityFrameworkCore;
+using Repository.Persistense;
 
 namespace Repository
 {
@@ -31,13 +32,13 @@ namespace Repository
         }
 
         public async Task<DoctorProfile?> GetDoctorProfileByUserIdAsync(Guid userId,CancellationToken cancellationToken = default) =>
-            await _context.DoctorProfiles.AsNoTracking().FirstOrDefaultAsync(p => p.UserId == userId, cancellationToken);
+            await _context.DoctorProfiles.AsNoTracking().SingleOrDefaultAsync(p => p.UserId == userId, cancellationToken);
 
         public async Task<bool> HasOverlapAsync(Guid doctorId, DateOnly date, TimeOnly startTime, int durationMinutes, CancellationToken cancellationToken = default)
         {
             var endTime = startTime.AddMinutes(durationMinutes);
 
-            return await _context.BookedTimeSegments.AnyAsync(s => s.DoctorId == doctorId && s.Date == date &&s.StartTime < endTime && startTime < s.StartTime.AddMinutes(durationMinutes),
+            return await _context.BookedTimeSegments.AnyAsync(s => s.DoctorId == doctorId && s.Date == date && s.StartTime < endTime && startTime < s.StartTime.AddMinutes(durationMinutes),
                 cancellationToken);
         }
 
@@ -52,5 +53,18 @@ namespace Repository
 
         public void AddDoctorProfile(DoctorProfile profile) =>
             _context.DoctorProfiles.Add(profile);
+
+        public async Task<bool> DeleteDoctorProfileByUserIdAsync(Guid userId, CancellationToken cancellationToken = default)
+        {
+            var profile = await _context.DoctorProfiles.SingleOrDefaultAsync(p => p.UserId == userId, cancellationToken);
+
+            if (profile is null)
+            {
+                return false;
+            }
+
+            _context.DoctorProfiles.Remove(profile);
+            return true;
+        }
     }
 }

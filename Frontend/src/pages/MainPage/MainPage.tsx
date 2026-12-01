@@ -1,35 +1,20 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useLoaderData, useRevalidator, useNavigation } from 'react-router-dom';
 import { appointmentApi } from '../../api/axios';
-import { AppointmentCard } from '../../components/Appointments/AppointmentCard';
+import { AppointmentsHeader } from '../../components/Appointments/AppointmentsHeader';
+import { AppointmentsList } from '../../components/Appointments/AppointmentsList';
 import { CreateAppointmentTab } from '../../components/Appointments/CreateAppointmentTab';
 import { Layout } from '../../Layouts/Layout';
 import { useUserStore } from '../../store/useUser';
 import type { Appointment } from '../../types/appointment';
 import { AppointmentStatus } from '../../types/enums/appointmentStatus';
+import { normalizeAppointments } from '../../utils/appointmentUtils';
 import toast from 'react-hot-toast';
 
 export const mainPageLoader = async (): Promise<Appointment[]> => {
   const response = await appointmentApi.get<Appointment[]>('');
   return response.data;
 };
-
-const isPastAppointment = (app: Appointment): boolean => {
-  if (!app.date) return false;
-  const dateOnly = app.date.split('T')[0];
-  const rawTime = app.time || '23:59:59';
-  const normalizedTime = rawTime.length === 5 ? `${rawTime}:00` : rawTime;
-
-  const appointmentDateTime = new Date(`${dateOnly}T${normalizedTime}`);
-  if (Number.isNaN(appointmentDateTime.getTime())) return false;
-
-  return appointmentDateTime < new Date();
-};
-
-const isUpcomingStatus = (status: Appointment['status']): boolean =>
-  status === AppointmentStatus.Upcoming ||
-  String(status).toLowerCase() === 'upcoming' ||
-  Number(status) === 0;
 
 export const MainPage = () => {
   const user = useUserStore((state) => state.user);
@@ -39,14 +24,28 @@ export const MainPage = () => {
   const revalidator = useRevalidator();
   const navigation = useNavigation();
 
-  const [isCreateOpen, setIsCreateOpen] = useState<boolean>(false);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const isRevalidating = revalidator.state === 'loading' || navigation.state === 'loading';
+  const isRevalidating =
+    revalidator.state === 'loading' || navigation.state === 'loading';
 
   const isDoctor = hasRole('Doctor');
   const isAdmin = hasRole('Admin');
   const canCreate = hasRole(['Patient', 'Admin']);
+
+  const normalizedAppointments = useMemo(
+    () => normalizeAppointments(appointments),
+    [appointments]
+  );
+
+  const upcomingCount = useMemo(
+    () =>
+      normalizedAppointments.filter(
+        (app) => app.status === AppointmentStatus.Upcoming
+      ).length,
+    [normalizedAppointments]
+  );
 
   const handleSaveAppointment = async (newAppointment: Omit<Appointment, 'id'>) => {
     setActionError(null);
@@ -62,17 +61,6 @@ export const MainPage = () => {
     }
   };
 
-  // Express past "Upcoming" appointments as "Cancelled"
-  const normalizedAppointments: Appointment[] = appointments.map((app) =>
-    isUpcomingStatus(app.status) && isPastAppointment(app)
-      ? { ...app, status: AppointmentStatus.Cancelled }
-      : app
-  );
-
-  const upcomingCount = normalizedAppointments.filter(
-    (app) => app.status === AppointmentStatus.Upcoming
-  ).length;
-
   const pageTitle = isAdmin
     ? 'Administration Dashboard'
     : isDoctor
@@ -85,39 +73,18 @@ export const MainPage = () => {
       ? 'My Consultations'
       : 'My Appointments';
 
-  const countLabel = isDoctor ? 'Upcoming Patients' : 'Upcoming Visits';
-
   return (
     <Layout user={user}>
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">{pageTitle}</h1>
-      </div>
+      <h1 className="text-2xl font-bold text-slate-900">{pageTitle}</h1>
 
       <div className="mt-4.5 bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-4 border-b border-slate-100 gap-4">
-          <h2 className="text-lg font-bold text-slate-800">{sectionTitle}</h2>
-
-          <div className="flex items-center gap-6">
-            {canCreate && (
-              <button
-                type="button"
-                onClick={() => setIsCreateOpen(true)}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-lg shadow-sm transition-colors cursor-pointer"
-              >
-                Create Appointment
-              </button>
-            )}
-
-            <div className="text-right">
-              <span className="text-xs font-semibold tracking-wider text-slate-400 uppercase block">
-                {countLabel}
-              </span>
-              <p className="text-2xl font-extrabold text-slate-900 leading-tight">
-                {upcomingCount}
-              </p>
-            </div>
-          </div>
-        </div>
+        <AppointmentsHeader
+          title={sectionTitle}
+          countLabel={isDoctor ? 'Upcoming Patients' : 'Upcoming Visits'}
+          upcomingCount={upcomingCount}
+          canCreate={canCreate}
+          onOpenCreate={() => setIsCreateOpen(true)}
+        />
 
         {actionError && (
           <div className="mt-4 py-3 px-4 text-center text-red-600 bg-red-50 rounded-lg text-sm border border-red-200">
@@ -125,22 +92,16 @@ export const MainPage = () => {
           </div>
         )}
 
-        <div className="mt-6 space-y-4">
-          {isRevalidating ? (
-            <div className="py-12 text-center text-slate-400 font-medium animate-pulse">
-              Refreshing appointments...
-            </div>
-          ) : normalizedAppointments.length > 0 ? (
-            normalizedAppointments.map((appointment) => (
-              <AppointmentCard key={appointment.id} appointment={appointment} />
-            ))
-          ) : (
-            <div className="text-sm text-slate-500 py-12 text-center rounded-lg bg-slate-50 border border-dashed border-slate-200">
-              {isDoctor
+        <div className="mt-6">
+          <AppointmentsList
+            appointments={normalizedAppointments}
+            isLoading={isRevalidating}
+            emptyMessage={
+              isDoctor
                 ? 'No consultations scheduled for your patients.'
-                : 'No appointments scheduled.'}
-            </div>
-          )}
+                : 'No appointments scheduled.'
+            }
+          />
         </div>
       </div>
 

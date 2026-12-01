@@ -20,7 +20,7 @@ namespace ServicesPresentation.Controllers
 
         [HttpGet("time-segments/{doctorId:guid}")]
         [Authorize(Roles = $"{AppRoles.Admin},{AppRoles.Patient}")]
-        public async Task<IActionResult> GetByDoctor(Guid doctorId, [FromQuery] DateOnly? date, CancellationToken cancellationToken)
+        public async Task<IActionResult> GetBookedSegmentsByDoctorId(Guid doctorId, [FromQuery] DateOnly? date, CancellationToken cancellationToken)
         {
             var segments = await _servicesService.GetDoctorBookedSegmentsAsync(doctorId, date, cancellationToken);
             return Ok(segments);
@@ -39,6 +39,7 @@ namespace ServicesPresentation.Controllers
         }
 
         [HttpGet("doctor-profiles")]
+        [Authorize]
         public async Task<IActionResult> GetDoctorProfiles(CancellationToken cancellationToken)
         {
             var profiles = await _servicesService.GetAllDoctorProfilesAsync(cancellationToken);
@@ -46,6 +47,7 @@ namespace ServicesPresentation.Controllers
         }
 
         [HttpPost("doctor-profiles")]
+        [Authorize(Roles = $"{AppRoles.Admin}")]
         public async Task<IActionResult> CreateDoctorProfile([FromBody] CreateDoctorProfileDto profileDto, CancellationToken cancellationToken)
         {
             var created = await _servicesService.CreateDoctorProfileAsync(profileDto, cancellationToken);
@@ -53,6 +55,18 @@ namespace ServicesPresentation.Controllers
                 return BadRequest(new { message = "Doctor profile creation failed." });
 
             return Created();
+        }
+
+        [HttpDelete("doctor-profiles/{id:guid}")]
+        [Authorize(Roles = $"{AppRoles.Admin},{AppRoles.Patient}")]
+        public async Task<IActionResult> DeleteDoctorAsync(Guid id, CancellationToken cancellationToken)
+        {
+            var result = await _servicesService.DeleteDoctorAsync(id, cancellationToken);
+
+            if (!result)
+                return BadRequest(new { error = "Something went wrong during doctor deletion." });
+
+            return NoContent();
         }
     }
 }

@@ -80,9 +80,9 @@ namespace UsersPresentation.Controllers
             return Created();
         }
 
-        [HttpDelete("profile")]
+        [HttpDelete("profile/{id:guid}")]
         [Authorize(Roles = $"{AppRoles.Admin}")]
-        public async Task<IActionResult> DeleteUserAsync([FromBody] Guid id)
+        public async Task<IActionResult> DeleteUserAsync(Guid id)
         {
             var result = await _userService.DeleteUserAsync(id);
 

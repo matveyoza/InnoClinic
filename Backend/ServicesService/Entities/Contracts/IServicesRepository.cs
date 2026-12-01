@@ -11,5 +11,6 @@ namespace Entities.Contracts
         Task SaveChangesAsync(CancellationToken cancellationToken = default);
         Task<IEnumerable<DoctorProfile>> GetAllDoctorProfilesAsync(CancellationToken cancellationToken = default);
         void AddDoctorProfile(DoctorProfile profile);
+        Task<bool> DeleteDoctorProfileByUserIdAsync(Guid userId, CancellationToken cancellationToken = default);
     }
 }

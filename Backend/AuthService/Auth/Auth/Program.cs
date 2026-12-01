@@ -1,7 +1,9 @@
 using AuthPresentation.Extensions;
+using AuthPresentation.Options;
 using DotNetEnv;
 using FluentValidation;
 using FluentValidation.AspNetCore;
+using Microsoft.Extensions.Options;
 using Service;
 using Service.Constants;
 using Service.Contracts;
@@ -19,14 +21,23 @@ builder.Services.ConfigureJwt(builder.Configuration);
 
 builder.Services.ConfigureCors(builder.Configuration);
 
-builder.Services.AddHttpClient("UserService", client =>
+builder.Services
+    .AddOptions<ServiceUrlsOptions>()
+    .Bind(builder.Configuration.GetSection(ServiceUrlsOptions.SectionName))
+    .Validate(o => Uri.TryCreate(o.UserServiceUrl, UriKind.Absolute, out _), "UserServiceUrl must be a valid URI.")
+    .Validate(o => Uri.TryCreate(o.ServicesServiceUrl, UriKind.Absolute, out _), "ServicesServiceUrl must be a valid URI.")
+    .ValidateOnStart();
+
+builder.Services.AddHttpClient("UserService", (sp, client) =>
 {
-    client.BaseAddress = new Uri(AppConstants.UserServiceUrl);
+    var urls = sp.GetRequiredService<IOptions<ServiceUrlsOptions>>().Value;
+    client.BaseAddress = new Uri(urls.UserServiceUrl);
 });
 
-builder.Services.AddHttpClient("ServicesService", client =>
+builder.Services.AddHttpClient("ServicesService", (sp, client) =>
 {
-    client.BaseAddress = new Uri(AppConstants.ServicesServiceUrl);
+    var urls = sp.GetRequiredService<IOptions<ServiceUrlsOptions>>().Value;
+    client.BaseAddress = new Uri(urls.ServicesServiceUrl);
 });
 
 builder.Services.AddScoped<IAuthService, AuthService>();

@@ -34,7 +34,7 @@ namespace Service
             if (appointmentStart <= DateTime.Now)
                 return false;
 
-                var doctorProfile = await _repository.GetDoctorProfileByUserIdAsync(dto.DoctorId, cancellationToken);
+            var doctorProfile = await _repository.GetDoctorProfileByUserIdAsync(dto.DoctorId, cancellationToken);
 
             if (doctorProfile is null)
                 return false;
@@ -63,7 +63,7 @@ namespace Service
         {
             if (dto.AppointmentDuration <= 0)
             {
-                throw new ArgumentException("AppointmentDuration must be greater than 0.");
+                return false;
             }
 
             var profile = _mapper.Map<DoctorProfile>(dto);
@@ -77,6 +77,16 @@ namespace Service
             {
                 return false;
             }
+
+            return true;
+        }
+
+        public async Task<bool> DeleteDoctorAsync(Guid id, CancellationToken cancellationToken)
+        {
+            var result = await _repository.DeleteDoctorProfileByUserIdAsync(id, cancellationToken);
+
+            if (!result)
+                return false;
 
             return true;
         }

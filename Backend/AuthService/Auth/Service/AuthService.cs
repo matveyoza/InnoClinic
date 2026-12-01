@@ -67,8 +67,21 @@ public class AuthService : IAuthService
 
         if (!userProfileCreated || !doctorProfileCreated)
         {
+            if (userProfileCreated)
+            {
+                await DeleteUserProfileAsync(user.Id);
+            }
+
+            if (doctorProfileCreated)
+            {
+                await DeleteDoctorProfileAsync(user.Id);
+            }
+
             await _userManager.DeleteAsync(user);
-            _logger.LogError("User profile creation failed for {Email}. Rolled back user {Id}.", registerDto.Email, user.Id);
+            _logger.LogError(
+                "Profile creation failed for {Email} (UserProfile: {UserCreated}, DoctorProfile: {DoctorCreated}). Rolled back all created instances for {Id}.",
+                registerDto.Email, userProfileCreated, doctorProfileCreated, user.Id);
+
             return false;
         }
 
@@ -144,6 +157,27 @@ public class AuthService : IAuthService
         }
     }
 
+    private async Task<bool> DeleteUserProfileAsync(string userId)
+    {
+        try
+        {
+            var userClient = _httpClientFactory.CreateClient("UserService");
+            var response = await userClient.DeleteAsync($"{AppConstants.ApiRoute}/users/profile/{userId}");
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Rollback failed: could not delete UserProfile for {UserId}. Status: {StatusCode}", userId, response.StatusCode);
+            }
+
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to connect to UserService during rollback deletion for {UserId}", userId);
+            return false;
+        }
+    }
+
     private async Task<bool> CreateDoctorProfileAsync(DoctorProfileCreationDto doctorDto)
     {
         try
@@ -161,6 +195,27 @@ public class AuthService : IAuthService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to connect to ServicesService when creating profile for {UserId}", doctorDto.UserId);
+            return false;
+        }
+    }
+
+    private async Task<bool> DeleteDoctorProfileAsync(string userId)
+    {
+        try
+        {
+            var servicesClient = _httpClientFactory.CreateClient("ServicesService");
+            var response = await servicesClient.DeleteAsync($"{AppConstants.ApiRoute}/services/doctor-profiles/{userId}");
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Rollback failed: could not delete DoctorProfile for {UserId}. Status: {StatusCode}", userId, response.StatusCode);
+            }
+
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to connect to ServicesService during rollback deletion for {UserId}", userId);
             return false;
         }
     }

@@ -38,8 +38,13 @@ namespace Repository
         {
             var endTime = startTime.AddMinutes(durationMinutes);
 
-            return await _context.BookedTimeSegments.AnyAsync(s => s.DoctorId == doctorId && s.Date == date && s.StartTime < endTime && startTime < s.StartTime.AddMinutes(durationMinutes),
-                cancellationToken);
+            var segments = await _context.BookedTimeSegments.Where(s => s.DoctorId == doctorId && s.Date == date).Select(s => s.StartTime).ToListAsync(cancellationToken);
+
+            return segments.Any(bookedStart =>
+            {
+                var bookedEnd = bookedStart.AddMinutes(durationMinutes);
+                return bookedStart < endTime && startTime < bookedEnd;
+            });
         }
 
         public void AddBookedSegment(BookedTimeSegment segment) =>
@@ -64,6 +69,17 @@ namespace Repository
             }
 
             _context.DoctorProfiles.Remove(profile);
+            return true;
+        }
+
+        public async Task<bool> DeleteTimeSegmentAsync(Guid id, CancellationToken cancellationToken = default)
+        {
+            var segment = await _context.BookedTimeSegments.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+
+            if (segment is null)
+                return false;
+
+            _context.BookedTimeSegments.Remove(segment);
             return true;
         }
     }

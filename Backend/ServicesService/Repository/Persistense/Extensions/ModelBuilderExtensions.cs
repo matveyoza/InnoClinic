@@ -18,7 +18,7 @@ namespace Repository.Persistense.Extensions
         {
             modelBuilder.Entity<BookedTimeSegment>(entity =>
             {
-                entity.HasIndex(e => new { e.DoctorId, e.Date });
+                entity.HasIndex(e => new { e.DoctorId, e.Date, e.StartTime });
             });
         }
     }

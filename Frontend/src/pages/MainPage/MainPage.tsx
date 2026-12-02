@@ -10,6 +10,8 @@ import type { Appointment } from '../../types/appointment';
 import { AppointmentStatus } from '../../types/enums/appointmentStatus';
 import { normalizeAppointments } from '../../utils/appointmentUtils';
 import toast from 'react-hot-toast';
+import axios from 'axios';
+import { AxiosError } from 'axios';
 
 export const mainPageLoader = async (): Promise<Appointment[]> => {
   const response = await appointmentApi.get<Appointment[]>('');
@@ -53,10 +55,19 @@ export const MainPage = () => {
       await appointmentApi.post('', newAppointment);
       toast.success('Appointment created successfully');
       revalidator.revalidate();
-    } catch (error) {
-      console.error('Failed to create appointment:', error);
-      setActionError('Failed to create appointment.');
-      toast.error('Failed to create appointment.');
+    } catch (error: unknown) {
+      const axiosError = axios.isAxiosError<{ message?: string }>(error)
+        ? (error as AxiosError<{ message?: string }>)
+        : null;
+
+      console.error('Failed to create appointment:', axiosError?.response?.data ?? error);
+
+      if (axiosError?.response?.status !== 409) {
+        setActionError(
+          axiosError?.response?.data?.message || 'Failed to create appointment.'
+        );
+      }
+
       throw error;
     }
   };

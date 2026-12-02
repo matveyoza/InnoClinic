@@ -16,20 +16,21 @@ namespace Service;
 
 public class AuthService : IAuthService
 {
-    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IUsersClient _usersClient;
+    private readonly IServicesClient _servicesClient;
     private readonly UserManager<User> _userManager;
     private readonly IConfiguration _configuration;
     private readonly ILogger<AuthService> _logger;
     private readonly IMapper _mapper;
 
-    public AuthService(UserManager<User> userManager, IHttpClientFactory httpClientFactory, IConfiguration configuration, ILogger<AuthService> logger,
-        IMapper mapper)
+    public AuthService(UserManager<User> userManager, IConfiguration configuration, ILogger<AuthService> logger, IMapper mapper, IUsersClient usersClient, IServicesClient servicesClient)
     {
         _userManager = userManager;
-        _httpClientFactory = httpClientFactory;
         _configuration = configuration;
         _logger = logger;
         _mapper = mapper;
+        _usersClient = usersClient;
+        _servicesClient = servicesClient;
     }
 
     public async Task<bool> RegisterUserAsync(UserForRegistrationDto registerDto)
@@ -62,19 +63,19 @@ public class AuthService : IAuthService
         userProfileDto.Role = assignedRole;
         doctorProfileDto.UserId = user.Id;
 
-        var userProfileCreated = await CreateUserProfileAsync(userProfileDto);
-        var doctorProfileCreated = await CreateDoctorProfileAsync(doctorProfileDto);
+        var userProfileCreated = await _usersClient.CreateUserProfileAsync(userProfileDto);
+        var doctorProfileCreated = await _servicesClient.CreateDoctorProfileAsync(doctorProfileDto);
 
         if (!userProfileCreated || !doctorProfileCreated)
         {
             if (userProfileCreated)
             {
-                await DeleteUserProfileAsync(user.Id);
+                await _usersClient.DeleteUserProfileAsync(Guid.Parse(user.Id));
             }
 
             if (doctorProfileCreated)
             {
-                await DeleteDoctorProfileAsync(user.Id);
+                await _servicesClient.DeleteDoctorProfileAsync(Guid.Parse(user.Id));
             }
 
             await _userManager.DeleteAsync(user);
@@ -134,89 +135,5 @@ public class AuthService : IAuthService
         var accessToken = new JwtSecurityTokenHandler().WriteToken(tokenOptions);
 
         return new TokenDto { AccessToken = accessToken };
-    }
-
-    private async Task<bool> CreateUserProfileAsync(UserProfileCreationDto userDto)
-    {
-        try
-        {
-            var userClient = _httpClientFactory.CreateClient("UserService");
-
-            var userJsonString = JsonSerializer.Serialize(userDto);
-
-            var userHttpContent = new StringContent(userJsonString, Encoding.UTF8, "application/json");
-
-            var userResponse = await userClient.PostAsync($"{AppConstants.ApiRoute}/users/profile", userHttpContent);
-
-            return userResponse.IsSuccessStatusCode;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to connect to UserService when creating profile for {UserId}", userDto.Id);
-            return false;
-        }
-    }
-
-    private async Task<bool> DeleteUserProfileAsync(string userId)
-    {
-        try
-        {
-            var userClient = _httpClientFactory.CreateClient("UserService");
-            var response = await userClient.DeleteAsync($"{AppConstants.ApiRoute}/users/profile/{userId}");
-
-            if (!response.IsSuccessStatusCode)
-            {
-                _logger.LogWarning("Rollback failed: could not delete UserProfile for {UserId}. Status: {StatusCode}", userId, response.StatusCode);
-            }
-
-            return response.IsSuccessStatusCode;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to connect to UserService during rollback deletion for {UserId}", userId);
-            return false;
-        }
-    }
-
-    private async Task<bool> CreateDoctorProfileAsync(DoctorProfileCreationDto doctorDto)
-    {
-        try
-        {
-            var servicesClient = _httpClientFactory.CreateClient("ServicesService");
-
-            var servicesJsonString = JsonSerializer.Serialize(doctorDto);
-
-            var servicesHttpContent = new StringContent(servicesJsonString, Encoding.UTF8, "application/json");
-
-            var servicesResponse = await servicesClient.PostAsync($"{AppConstants.ApiRoute}/services/doctor-profiles", servicesHttpContent);
-
-            return servicesResponse.IsSuccessStatusCode;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to connect to ServicesService when creating profile for {UserId}", doctorDto.UserId);
-            return false;
-        }
-    }
-
-    private async Task<bool> DeleteDoctorProfileAsync(string userId)
-    {
-        try
-        {
-            var servicesClient = _httpClientFactory.CreateClient("ServicesService");
-            var response = await servicesClient.DeleteAsync($"{AppConstants.ApiRoute}/services/doctor-profiles/{userId}");
-
-            if (!response.IsSuccessStatusCode)
-            {
-                _logger.LogWarning("Rollback failed: could not delete DoctorProfile for {UserId}. Status: {StatusCode}", userId, response.StatusCode);
-            }
-
-            return response.IsSuccessStatusCode;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to connect to ServicesService during rollback deletion for {UserId}", userId);
-            return false;
-        }
     }
 }

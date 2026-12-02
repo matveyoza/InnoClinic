@@ -1,5 +1,4 @@
-﻿using Microsoft.AspNetCore.Identity;
-using Entities.Models;
+﻿using Entities.Models;
 using Service.Shared.DataTransferObjects;
 
 namespace Service.Contracts

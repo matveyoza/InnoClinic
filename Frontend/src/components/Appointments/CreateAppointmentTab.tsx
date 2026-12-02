@@ -299,16 +299,7 @@ export const CreateAppointmentTab = ({
       return;
     }
 
-    let createdSegmentId: string | null = null;
-
     try {
-      const segmentRes = await servicesApi.post<BookedTimeSegmentDto>("/time-segments", {
-        doctorId: data.doctorId,
-        date: data.date,
-        startTime: `${data.time}:00`,
-      });
-      createdSegmentId = segmentRes.data?.id ?? null;
-
       await onSave({
         patientId: user.id,
         patientName: user.userName,
@@ -327,10 +318,6 @@ export const CreateAppointmentTab = ({
       reset();
       onClose();
     } catch (error: any) {
-      if (createdSegmentId) {
-        await servicesApi.delete(`/time-segments/${createdSegmentId}`).catch(() => {});
-      }
-
       if (error?.response?.status === 409) {
         toast.error("This time slot was just booked. Please choose another time.");
         setValue("time", "");

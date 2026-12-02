@@ -39,7 +39,7 @@ namespace Repository.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DoctorId", "Date");
+                    b.HasIndex("DoctorId", "Date", "StartTime");
 
                     b.ToTable("BookedTimeSegments");
                 });

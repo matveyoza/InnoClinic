@@ -28,13 +28,13 @@ builder.Services
     .Validate(o => Uri.TryCreate(o.ServicesServiceUrl, UriKind.Absolute, out _), "ServicesServiceUrl must be a valid URI.")
     .ValidateOnStart();
 
-builder.Services.AddHttpClient("UserService", (sp, client) =>
+builder.Services.AddHttpClient<IUsersClient, UsersClient>((sp, client) =>
 {
     var urls = sp.GetRequiredService<IOptions<ServiceUrlsOptions>>().Value;
     client.BaseAddress = new Uri(urls.UserServiceUrl);
 });
 
-builder.Services.AddHttpClient("ServicesService", (sp, client) =>
+builder.Services.AddHttpClient<IServicesClient, ServicesClient>((sp, client) =>
 {
     var urls = sp.GetRequiredService<IOptions<ServiceUrlsOptions>>().Value;
     client.BaseAddress = new Uri(urls.ServicesServiceUrl);

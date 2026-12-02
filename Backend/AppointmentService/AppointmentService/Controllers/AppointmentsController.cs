@@ -32,8 +32,19 @@ public class AppointmentsController : ControllerBase
     [Authorize(Roles = $"{AppRoles.Patient},{AppRoles.Admin}")]
     public async Task<IActionResult> CreateAppointment([FromBody] AppointmentForCreationDto appointmentDto, CancellationToken cancellationToken)
     {
-        var created = await _appointmentService.CreateAppointmentAsync(User.GetUserId(), User.GetRole(), User.GetUserName(), appointmentDto, cancellationToken);
+        try
+        {
+            var created = await _appointmentService.CreateAppointmentAsync(User.GetUserId(), User.GetRole(), User.GetUserName(), appointmentDto, cancellationToken);
 
-        return Created();
+            return StatusCode(StatusCodes.Status201Created, created);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 }

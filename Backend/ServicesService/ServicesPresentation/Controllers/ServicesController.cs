@@ -30,12 +30,23 @@ namespace ServicesPresentation.Controllers
         [Authorize(Roles = $"{AppRoles.Admin},{AppRoles.Patient}")]
         public async Task<IActionResult> BookSegment([FromBody] BookTimeSegmentDto dto, CancellationToken cancellationToken)
         {
-            var created = await _servicesService.BookTimeSegmentAsync(dto, cancellationToken);
-
-            if(!created)
-                return BadRequest(new { message = "Time segment booking failed." });
-
-            return Created();
+            try
+            {
+                var created = await _servicesService.BookTimeSegmentAsync(dto, cancellationToken);
+                return StatusCode(StatusCodes.Status201Created, created);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { message = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
         }
 
         [HttpGet("doctor-profiles")]
@@ -58,7 +69,7 @@ namespace ServicesPresentation.Controllers
         }
 
         [HttpDelete("doctor-profiles/{id:guid}")]
-        [Authorize(Roles = $"{AppRoles.Admin},{AppRoles.Patient}")]
+        [Authorize(Roles = $"{AppRoles.Admin}")]
         public async Task<IActionResult> DeleteDoctorAsync(Guid id, CancellationToken cancellationToken)
         {
             var result = await _servicesService.DeleteDoctorAsync(id, cancellationToken);
@@ -66,6 +77,14 @@ namespace ServicesPresentation.Controllers
             if (!result)
                 return BadRequest(new { error = "Something went wrong during doctor deletion." });
 
+            return NoContent();
+        }
+
+        [Authorize(Roles = $"{AppRoles.Patient},{AppRoles.Admin}")]
+        [HttpDelete("time-segments/{id:guid}")]
+        public async Task<IActionResult> DeleteTimeSegment(Guid id, CancellationToken cancellationToken)
+        {
+            await _servicesService.DeleteTimeSegmentAsync(id, cancellationToken);
             return NoContent();
         }
     }

@@ -1,60 +1,83 @@
 ﻿using AutoMapper;
 using Entities.Contracts;
 using Entities.Models;
+using InnoClinic.Shared.Constants;
 using Service.Contracts;
 using Service.Shared.DataTransferObjects;
-using InnoClinic.Shared.Constants;
+using Service.Shared.Records;
 
-namespace Service;
-
-public class AppointmentService : IAppointmentService
+namespace Service
 {
-    private readonly IAppointmentRepository _repository;
-    private readonly IMapper _mapper;
-
-    public AppointmentService(IAppointmentRepository repository, IMapper mapper)
+    public class AppointmentService : IAppointmentService
     {
-        _repository = repository;
-        _mapper = mapper;
-    }
+        private readonly IAppointmentRepository _repository;
+        private readonly IMapper _mapper;
+        private readonly IServicesTimeSegmentClient _servicesClient;
 
-    public async Task<IEnumerable<AppointmentDto>> GetAppointmentsAsync(Guid userId, string role, CancellationToken cancellationToken)
-    {
-        var appointments = await _repository.GetAppointmentsByRoleAsync(userId, role, cancellationToken);
-        return _mapper.Map<IEnumerable<AppointmentDto>>(appointments);
-    }
-
-    public async Task<AppointmentDto> CreateAppointmentAsync(Guid currentUserId, string role, string currentUserName, AppointmentForCreationDto request,
-        CancellationToken cancellationToken)
-    {
-        var appointment = _mapper.Map<Appointment>(request);
-
-        switch (role)
+        public AppointmentService(IAppointmentRepository repository, IMapper mapper, IServicesTimeSegmentClient servicesClient)
         {
-            case AppRoles.Patient:
-                appointment.PatientId = currentUserId;
-                appointment.PatientName = !string.IsNullOrWhiteSpace(currentUserName)
-                    ? currentUserName
-                    : request.PatientName;
-                break;
-
-            case AppRoles.Admin:
-                appointment.PatientId = request.PatientId;
-                appointment.PatientName = request.PatientName;
-                break;
-
-            case AppRoles.Doctor:
-                throw new UnauthorizedAccessException("Doctors are not allowed to create appointments.");
-
-            default:
-                throw new UnauthorizedAccessException("Invalid role.");
+            _repository = repository;
+            _mapper = mapper;
+            _servicesClient = servicesClient;
         }
 
-        appointment.Status = AppointmentStatus.Upcoming;
-        appointment.CreatedAtUtc = DateTime.UtcNow;
+        public async Task<IEnumerable<AppointmentDto>> GetAppointmentsAsync(Guid userId, string role, CancellationToken cancellationToken)
+        {
+            var appointments = await _repository.GetAppointmentsByRoleAsync(userId, role, cancellationToken);
+            return _mapper.Map<IEnumerable<AppointmentDto>>(appointments);
+        }
 
-        await _repository.CreateAppointmentAsync(appointment, cancellationToken);
+        public async Task<AppointmentDto> CreateAppointmentAsync(Guid currentUserId, string role, string currentUserName, AppointmentForCreationDto request, CancellationToken cancellationToken = default)
+        {
+            var appointment = _mapper.Map<Appointment>(request);
 
-        return _mapper.Map<AppointmentDto>(appointment);
+            switch (role)
+            {
+                case AppRoles.Patient:
+                    appointment.PatientId = currentUserId;
+                    appointment.PatientName = !string.IsNullOrWhiteSpace(currentUserName)
+                        ? currentUserName
+                        : request.PatientName;
+                    break;
+
+                case AppRoles.Admin:
+                    appointment.PatientId = request.PatientId;
+                    appointment.PatientName = request.PatientName;
+                    break;
+
+                case AppRoles.Doctor:
+                    throw new UnauthorizedAccessException("Doctors are not allowed to create appointments.");
+
+                default:
+                    throw new UnauthorizedAccessException("Invalid role.");
+            }
+
+            if (!DateOnly.TryParse(request.Date.ToString(), out var dateOnly) || !TimeOnly.TryParse(request.Time.ToString(), out var timeOnly))
+            {
+                throw new ArgumentException("Invalid appointment date or time format.");
+            }
+
+            if (dateOnly.ToDateTime(timeOnly) <= DateTime.Now)
+            {
+                throw new ArgumentException("Appointment date and time must be in the future.");
+            }
+
+            var bookedSegmentId = await _servicesClient.BookSlotAsync(new BookTimeSegmentRequest(appointment.DoctorId, dateOnly, timeOnly), cancellationToken);
+
+            try
+            {
+                appointment.Status = AppointmentStatus.Upcoming;
+                appointment.CreatedAtUtc = DateTime.UtcNow;
+
+                await _repository.CreateAppointmentAsync(appointment, cancellationToken);
+
+                return _mapper.Map<AppointmentDto>(appointment);
+            }
+            catch
+            {
+                await _servicesClient.DeleteSlotAsync(bookedSegmentId, cancellationToken);
+                throw;
+            }
+        }
     }
 }

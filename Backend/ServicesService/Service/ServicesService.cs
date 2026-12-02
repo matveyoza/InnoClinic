@@ -4,7 +4,7 @@ using Entities.Models;
 using Microsoft.Extensions.Logging;
 using Service.Contracts;
 using Service.Shared.DataTransferObjects;
-
+using Microsoft.EntityFrameworkCore;
 
 namespace Service
 {
@@ -28,29 +28,36 @@ namespace Service
             return _mapper.Map<IEnumerable<BookedTimeSegmentDto>>(segments);
         }
 
-        public async Task<bool> BookTimeSegmentAsync(BookTimeSegmentDto dto, CancellationToken cancellationToken = default)
+        public async Task<BookedTimeSegmentDto?> BookTimeSegmentAsync(BookTimeSegmentDto dto, CancellationToken cancellationToken = default)
         {
             var appointmentStart = dto.Date.ToDateTime(dto.StartTime);
             if (appointmentStart <= DateTime.Now)
-                return false;
+                throw new ArgumentException("Cannot book a time segment in the past.");
 
             var doctorProfile = await _repository.GetDoctorProfileByUserIdAsync(dto.DoctorId, cancellationToken);
-
             if (doctorProfile is null)
-                return false;
+                throw new KeyNotFoundException("Doctor profile not found.");
 
             var isOverlapping = await _repository.HasOverlapAsync(dto.DoctorId, dto.Date, dto.StartTime, doctorProfile.AppointmentDuration, cancellationToken);
 
             if (isOverlapping)
-                return false;
+                throw new InvalidOperationException("This time segment is already booked.");
 
             var segment = _mapper.Map<BookedTimeSegment>(dto);
             segment.Id = Guid.NewGuid();
 
             _repository.AddBookedSegment(segment);
-            await _repository.SaveChangesAsync(cancellationToken);
 
-            return true;
+            try
+            {
+                await _repository.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException ex)
+            {
+                throw new InvalidOperationException("This time segment is already booked.", ex);
+            }
+
+            return _mapper.Map<BookedTimeSegmentDto>(segment);
         }
 
         public async Task<IEnumerable<DoctorProfileDto>> GetAllDoctorProfilesAsync(CancellationToken cancellationToken = default)
@@ -89,6 +96,15 @@ namespace Service
                 return false;
 
             return true;
+        }
+
+        public async Task DeleteTimeSegmentAsync(Guid id, CancellationToken cancellationToken = default)
+        {
+            var deleted = await _repository.DeleteTimeSegmentAsync(id, cancellationToken);
+            if (!deleted)
+                throw new KeyNotFoundException($"Time segment {id} not found.");
+
+            await _repository.SaveChangesAsync(cancellationToken);
         }
     }
 }

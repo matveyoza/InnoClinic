@@ -1,89 +1,92 @@
 ﻿using AutoMapper;
 using Entities.Models;
+using Entities.Shared;
+using Entities.Shared.Entities.Shared;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Service.Contracts;
 using Service.Shared.DataTransferObjects;
 
-namespace Service
+namespace Service;
+
+public class UserService : IUserService
 {
-    public class UserService : IUserService
+    private readonly UserManager<User> _userManager;
+    private readonly IMapper _mapper;
+    private readonly ILogger<UserService> _logger;
+
+    public UserService(UserManager<User> userManager, IMapper mapper, ILogger<UserService> logger)
     {
-        private readonly UserManager<User> _userManager;
+        _userManager = userManager;
+        _mapper = mapper;
+        _logger = logger;
+    }
 
-        private readonly IMapper _mapper;
+    public async Task<Result<IEnumerable<UserDto>>> GetUsersAsync(CancellationToken cancellationToken = default)
+    {
+        var users = await _userManager.Users.AsNoTracking().ToListAsync(cancellationToken);
 
-        private readonly ILogger<UserService> _logger;
+        var dtos = _mapper.Map<IEnumerable<UserDto>>(users);
+        return Result<IEnumerable<UserDto>>.Success(dtos);
+    }
 
-        public UserService(UserManager<User> userManager, IMapper mapper, ILogger<UserService> logger)
+    public async Task<Result<UserDto>> GetUserByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var user = await _userManager.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id.ToString(), cancellationToken);
+
+        if (user is null)
         {
-            _userManager = userManager;
-            _mapper = mapper;
-            _logger = logger;
+            return Result<UserDto>.Failure(new Error("User.NotFound", $"User with ID '{id}' was not found."));
         }
 
-        public async Task<IEnumerable<UserDto>> GetUsersAsync(CancellationToken cancellationToken)
-        {
-            var users = await _userManager.Users
-                .AsNoTracking()
-                .ToListAsync(cancellationToken);
+        var userDto = _mapper.Map<UserDto>(user);
+        return Result<UserDto>.Success(userDto);
+    }
 
-            return _mapper.Map<IEnumerable<UserDto>>(users);
+    public async Task<Result> CreateUserProfileAsync(UserProfileDto profileDto)
+    {
+        var user = _mapper.Map<User>(profileDto);
+
+        var result = await _userManager.CreateAsync(user);
+
+        if (!result.Succeeded)
+        {
+            var errors = string.Join(", ", result.Errors.Select(e => $"{e.Code}: {e.Description}"));
+            _logger.LogError("Failed profile creation for ID {UserId}. Errors: {Errors}", user.Id, errors);
+            return Result.Failure(new Error("User.ProfileCreationFailed", errors));
         }
 
-        public async Task<UserDto?> GetUserByIdAsync(Guid id, CancellationToken cancellationToken)
+        if (!string.IsNullOrWhiteSpace(profileDto.Role))
         {
-            var user = await _userManager.Users
-                .AsNoTracking()
-                .FirstOrDefaultAsync(u => u.Id == id.ToString(), cancellationToken);
-
-            if (user is null)
-                return null;
-
-            var userDto = _mapper.Map<UserDto>(user);
-
-            return userDto;
-        }
-
-        public async Task<bool> CreateUserProfileAsync(UserProfileDto profileDto)
-        {
-            var user = _mapper.Map<User>(profileDto);
-
-            var result = await _userManager.CreateAsync(user);
-
-            if (!result.Succeeded)
+            var roleResult = await _userManager.AddToRoleAsync(user, profileDto.Role);
+            if (!roleResult.Succeeded)
             {
-                var errors = string.Join(", ", result.Errors.Select(e => $"{e.Code}: {e.Description}"));
-                _logger.LogError("Failed profile creation for ID {UserId}. Errors: {Errors}", user.Id, errors);
-                return false;
+                _logger.LogWarning("Profile created, but failed to add role {Role} in UserService.", profileDto.Role);
             }
-
-            if (!string.IsNullOrWhiteSpace(profileDto.Role))
-            {
-                var roleResult = await _userManager.AddToRoleAsync(user, profileDto.Role);
-                if (!roleResult.Succeeded)
-                {
-                    _logger.LogWarning("Profile created, but failed to add role {Role} in UserService.", profileDto.Role);
-                }
-            }
-
-            return true;
         }
 
-        public async Task<bool> DeleteUserAsync(Guid id)
+        return Result.Success();
+    }
+
+    public async Task<Result> DeleteUserAsync(Guid id)
+    {
+        var user = await _userManager.FindByIdAsync(id.ToString());
+
+        if (user is null)
         {
-            var user = await _userManager.FindByIdAsync(id.ToString());
-
-            if (user == null)
-                return false;
-
-            var result = await _userManager.DeleteAsync(user);
-
-            if (!result.Succeeded)
-                return false;
-
-            return true;
+            return Result.Failure(new Error("User.NotFound", $"User with ID '{id}' was not found."));
         }
+
+        var result = await _userManager.DeleteAsync(user);
+
+        if (!result.Succeeded)
+        {
+            var errors = string.Join(", ", result.Errors.Select(e => $"{e.Code}: {e.Description}"));
+            _logger.LogError("Failed to delete user with ID {UserId}. Errors: {Errors}", id, errors);
+            return Result.Failure(new Error("User.DeletionFailed", errors));
+        }
+
+        return Result.Success();
     }
 }

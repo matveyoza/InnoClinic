@@ -1,12 +1,13 @@
 ﻿using Entities.Models;
+using Entities.Shared;
 using Service.Shared.DataTransferObjects;
 
 namespace Service.Contracts
 {
     public interface IAuthService
     {
-        Task<bool> RegisterUserAsync(UserForRegistrationDto registerDto);
-        Task<User?> AuthenticateUserAsync(UserForAuthenticationDto userForAuth);
-        Task<TokenDto> CreateTokenAsync(User user);
+        Task<Result> RegisterUserAsync(UserForRegistrationDto registerDto);
+        Task<Result<User>> AuthenticateUserAsync(UserForAuthenticationDto userForAuth);
+        Task<Result<TokenDto>> CreateTokenAsync(User user);
     }
 }

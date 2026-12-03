@@ -46,7 +46,7 @@ namespace ServicesPresentation.Controllers
         }
 
         [HttpPost("doctor-profiles")]
-        [Authorize(Roles = $"{AppRoles.Admin}")]
+        //[Authorize(Roles = $"{AppRoles.Admin}")]
         public async Task<IActionResult> CreateDoctorProfile([FromBody] CreateDoctorProfileDto profileDto, CancellationToken cancellationToken)
         {
             var result = await _servicesService.CreateDoctorProfileAsync(profileDto, cancellationToken);

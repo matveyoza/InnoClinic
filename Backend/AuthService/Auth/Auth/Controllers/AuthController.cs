@@ -25,9 +25,9 @@ public class AuthController : ControllerBase
     {
         var result = await _authService.RegisterUserAsync(registerDto);
 
-        if (!result)
+        if (result.IsFailure)
         {
-            return BadRequest(new { error = "User registration failed." });
+            return BadRequest(new { code = result.Error.Code, error = result.Error.Message });
         }
 
         return Created();
@@ -36,17 +36,25 @@ public class AuthController : ControllerBase
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] UserForAuthenticationDto userDto)
     {
-        var user = await _authService.AuthenticateUserAsync(userDto);
-        if (user is null)
-            return Unauthorized(new { message = "Invalid credentials" });
-
-        var jwtTokenDto = await _authService.CreateTokenAsync(user);
-        if (string.IsNullOrEmpty(jwtTokenDto?.AccessToken))
+        var authResult = await _authService.AuthenticateUserAsync(userDto);
+        if (authResult.IsFailure)
         {
-            return BadRequest(new { message = "Token generation failed" });
+            return Unauthorized(new { code = authResult.Error.Code, message = authResult.Error.Message });
         }
 
-        Response.Cookies.Append("AuthToken", jwtTokenDto.AccessToken, new CookieOptions
+        var user = authResult.Value;
+
+        var tokenResult = await _authService.CreateTokenAsync(user);
+        if (tokenResult.IsFailure || string.IsNullOrEmpty(tokenResult.Value.AccessToken))
+        {
+            var code = tokenResult.IsFailure ? tokenResult.Error.Code : "Auth.TokenGenerationFailed";
+            var message = tokenResult.IsFailure ? tokenResult.Error.Message : "Token generation failed";
+            return BadRequest(new { code, message });
+        }
+
+        var tokenDto = tokenResult.Value;
+
+        Response.Cookies.Append("AuthToken", tokenDto.AccessToken, new CookieOptions
         {
             HttpOnly = true,
             Secure = true,
@@ -64,7 +72,7 @@ public class AuthController : ControllerBase
             userName = user.UserName ?? user.Email,
             email = user.Email,
             role = primaryRole,
-            token = jwtTokenDto.AccessToken
+            token = tokenDto.AccessToken
         });
     }
 

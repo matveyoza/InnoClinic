@@ -1,8 +1,9 @@
 ﻿using AutoMapper;
+using Entities.Shared;
+using InnoClinic.Shared.Constants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Service.Contracts;
-using InnoClinic.Shared.Constants;
 using Service.Shared.DataTransferObjects;
 
 namespace UsersPresentation.Controllers
@@ -32,13 +33,14 @@ namespace UsersPresentation.Controllers
                 return Unauthorized(new { message = "Invalid or missing user ID claim in token." });
             }
 
-            var currentUser = await _userService.GetUserByIdAsync(userId, cancellationToken);
+            var userResult = await _userService.GetUserByIdAsync(userId, cancellationToken);
 
-            if (currentUser is null)
+            if (userResult.IsFailure)
             {
-                return NotFound(new { message = "User not found." });
+                return MapFailure(userResult.Error);
             }
 
+            var currentUser = userResult.Value;
             currentUser.Role = User.FindAll("role").Select(c => c.Value).ToArray();
 
             return Ok(currentUser);
@@ -48,22 +50,28 @@ namespace UsersPresentation.Controllers
         [Authorize(Roles = $"{AppRoles.Doctor},{AppRoles.Admin}")]
         public async Task<IActionResult> GetUsers(CancellationToken cancellationToken)
         {
-            var users = await _userService.GetUsersAsync(cancellationToken);
-            return Ok(users);
+            var usersResult = await _userService.GetUsersAsync(cancellationToken);
+
+            if (usersResult.IsFailure)
+            {
+                return MapFailure(usersResult.Error);
+            }
+
+            return Ok(usersResult.Value);
         }
 
         [HttpGet("{id:guid}", Name = "UserById")]
         [Authorize(Roles = $"{AppRoles.Doctor},{AppRoles.Admin}")]
         public async Task<IActionResult> GetUser(Guid id, CancellationToken cancellationToken)
         {
-            var user = await _userService.GetUserByIdAsync(id, cancellationToken);
+            var userResult = await _userService.GetUserByIdAsync(id, cancellationToken);
 
-            if (user is null)
+            if (userResult.IsFailure)
             {
-                return NotFound(new { message = "User not found." });
+                return MapFailure(userResult.Error);
             }
 
-            return Ok(user);
+            return Ok(userResult.Value);
         }
 
         [AllowAnonymous]
@@ -72,9 +80,9 @@ namespace UsersPresentation.Controllers
         {
             var result = await _userService.CreateUserProfileAsync(profileDto);
 
-            if (!result)
+            if (result.IsFailure)
             {
-                return BadRequest(new { message = "User profile creation failed." });
+                return MapFailure(result.Error);
             }
 
             return Created();
@@ -86,10 +94,18 @@ namespace UsersPresentation.Controllers
         {
             var result = await _userService.DeleteUserAsync(id);
 
-            if (!result)
-                return BadRequest(new { error = "Something went wrong during user deletion." });
+            if (result.IsFailure)
+            {
+                return MapFailure(result.Error);
+            }
 
             return NoContent();
         }
+
+        private IActionResult MapFailure(Error error) => error.Code switch
+        {
+            "User.NotFound" => NotFound(new { code = error.Code, message = error.Message }),
+            _ => BadRequest(new { code = error.Code, error = error.Message })
+        };
     }
 }

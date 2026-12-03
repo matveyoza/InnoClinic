@@ -29,12 +29,9 @@
     {
         private readonly T? _value;
 
-        public T Value => IsSuccess
-            ? _value!
-            : throw new InvalidOperationException("Cannot access Value of a failed result.");
+        public T Value => IsSuccess ? _value! : throw new InvalidOperationException("Cannot access Value of a failed result.");
 
-        private Result(bool isSuccess, T? value, Error error)
-            : base(isSuccess, error)
+        private Result(bool isSuccess, T? value, Error error) : base(isSuccess, error)
         {
             _value = value;
         }

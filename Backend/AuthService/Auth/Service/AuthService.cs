@@ -1,16 +1,15 @@
 ﻿using AutoMapper;
 using Entities.Models;
+using Entities.Shared;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
-using Service.Constants;
 using Service.Contracts;
 using Service.Shared.DataTransferObjects;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
-using System.Text.Json;
 
 namespace Service;
 
@@ -33,79 +32,111 @@ public class AuthService : IAuthService
         _servicesClient = servicesClient;
     }
 
-    public async Task<bool> RegisterUserAsync(UserForRegistrationDto registerDto)
+    public async Task<Result> RegisterUserAsync(UserForRegistrationDto registerDto)
     {
         var user = _mapper.Map<User>(registerDto);
-        var result = await _userManager.CreateAsync(user, registerDto.Password);
+        var createResult = await _userManager.CreateAsync(user, registerDto.Password);
 
-        if (!result.Succeeded)
+        if (!createResult.Succeeded)
         {
-            _logger.LogError("Failed registration attempt for {Email}. Errors: {Errors}",
-                registerDto.Email,
-                string.Join(", ", result.Errors.Select(e => e.Description)));
-            return false;
+            var errors = string.Join(", ", createResult.Errors.Select(e => e.Description));
+            _logger.LogError("Failed registration attempt for {Email}. Errors: {Errors}", registerDto.Email, errors);
+
+            return Result.Failure(new Error("Identity.UserCreationFailed", errors));
         }
 
-        var assignedRole = string.IsNullOrWhiteSpace(registerDto.Role) ? "Patient" : registerDto.Role;
+        var assignedRole = string.IsNullOrWhiteSpace(registerDto.Role) ? "Patient" : registerDto.Role.Trim();
+
         var roleResult = await _userManager.AddToRoleAsync(user, assignedRole);
 
         if (!roleResult.Succeeded)
         {
             await _userManager.DeleteAsync(user);
-            _logger.LogError("Failed to add role {Role} to user {Email}. Errors: {Errors}",
-                assignedRole, registerDto.Email, string.Join(", ", roleResult.Errors.Select(e => e.Description)));
-            return false;
+            var errors = string.Join(", ", roleResult.Errors.Select(e => e.Description));
+            _logger.LogError("Failed to add role {Role} to user {Email}. Errors: {Errors}", assignedRole, registerDto.Email, errors);
+
+            return Result.Failure(new Error("Identity.RoleAssignmentFailed", errors));
         }
 
+        var isDoctor = string.Equals(assignedRole, "Doctor", StringComparison.OrdinalIgnoreCase);
+
         var userProfileDto = _mapper.Map<UserProfileCreationDto>(registerDto);
-        var doctorProfileDto = _mapper.Map<DoctorProfileCreationDto>(registerDto);
         userProfileDto.Id = user.Id;
         userProfileDto.Role = assignedRole;
-        doctorProfileDto.UserId = user.Id;
 
         var userProfileCreated = await _usersClient.CreateUserProfileAsync(userProfileDto);
-        var doctorProfileCreated = await _servicesClient.CreateDoctorProfileAsync(doctorProfileDto);
+
+        DoctorProfileCreationDto? doctorProfileDto = null;
+        var doctorProfileCreated = true;
+
+        if (isDoctor)
+        {
+            doctorProfileDto = _mapper.Map<DoctorProfileCreationDto>(registerDto);
+            doctorProfileDto.UserId = user.Id;
+            doctorProfileCreated = await _servicesClient.CreateDoctorProfileAsync(doctorProfileDto);
+        }
 
         if (!userProfileCreated || !doctorProfileCreated)
         {
-            if (userProfileCreated)
-            {
-                await _usersClient.DeleteUserProfileAsync(Guid.Parse(user.Id));
-            }
+            await RollbackRegistrationAsync(user, isDoctor, userProfileCreated, doctorProfileCreated, registerDto.Email);
 
-            if (doctorProfileCreated)
-            {
-                await _servicesClient.DeleteDoctorProfileAsync(Guid.Parse(user.Id));
-            }
-
-            await _userManager.DeleteAsync(user);
-            _logger.LogError(
-                "Profile creation failed for {Email} (UserProfile: {UserCreated}, DoctorProfile: {DoctorCreated}). Rolled back all created instances for {Id}.",
-                registerDto.Email, userProfileCreated, doctorProfileCreated, user.Id);
-
-            return false;
+            return Result.Failure(new Error("Registration.ProfileCreationFailed", $"Failed to create profile (UserProfile: {userProfileCreated}, DoctorProfile: {doctorProfileCreated})."));
         }
 
-        _logger.LogInformation("User successfully registered: {Email} with role {Role}", registerDto.Email, assignedRole);
-        return true;
+        _logger.LogInformation("User successfully registered: {Email} with role {Role} (IsDoctor: {IsDoctor})", registerDto.Email, assignedRole, isDoctor);
+
+        return Result.Success();
     }
 
-    public async Task<User?> AuthenticateUserAsync(UserForAuthenticationDto userForAuth)
+    private async Task RollbackRegistrationAsync(User user, bool isDoctor, bool userProfileCreated, bool doctorProfileCreated, string email)
+    {
+        if (Guid.TryParse(user.Id, out var userGuid))
+        {
+            if (userProfileCreated)
+            {
+                await _usersClient.DeleteUserProfileAsync(userGuid);
+            }
+
+            if (isDoctor && doctorProfileCreated)
+            {
+                await _servicesClient.DeleteDoctorProfileAsync(userGuid);
+            }
+        }
+        else
+        {
+            _logger.LogWarning("Could not parse User.Id '{UserId}' as Guid during rollback for {Email}", user.Id, email);
+        }
+
+        await _userManager.DeleteAsync(user);
+
+        _logger.LogError("Profile creation failed for {Email} (IsDoctor: {IsDoctor}, UserProfile: {UserCreated}, DoctorProfile: {DoctorCreated}). Rolled back created instances for {Id}.",
+            email, isDoctor, userProfileCreated, doctorProfileCreated, user.Id);
+    }
+
+    public async Task<Result<User>> AuthenticateUserAsync(UserForAuthenticationDto userForAuth)
     {
         var user = await _userManager.FindByEmailAsync(userForAuth.Email);
 
         if (user == null || !await _userManager.CheckPasswordAsync(user, userForAuth.Password))
-            return null;
+        {
+            return Result<User>.Failure(new Error("Auth.InvalidCredentials", "Invalid credentials"));
+        }
 
-        return user;
+        return Result<User>.Success(user);
     }
 
-    public async Task<TokenDto> CreateTokenAsync(User user)
+    public async Task<Result<TokenDto>> CreateTokenAsync(User user)
     {
         var jwtSettings = _configuration.GetSection("JwtSettings");
         var secretKey = Environment.GetEnvironmentVariable("JWT_SECRET_KEY");
         var validIssuer = Environment.GetEnvironmentVariable("JWT_VALID_ISSUER");
         var validAudience = Environment.GetEnvironmentVariable("JWT_VALID_AUDIENCE");
+
+        if (string.IsNullOrWhiteSpace(secretKey))
+        {
+            _logger.LogError("JWT_SECRET_KEY is missing or empty.");
+            return Result<TokenDto>.Failure(new Error("Auth.MissingJwtKey", "JWT secret key is not configured."));
+        }
 
         var roles = await _userManager.GetRolesAsync(user);
 
@@ -121,7 +152,7 @@ public class AuthService : IAuthService
             claims.Add(new Claim("role", role));
         }
 
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey!));
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
         var tokenOptions = new JwtSecurityToken(
@@ -134,6 +165,6 @@ public class AuthService : IAuthService
 
         var accessToken = new JwtSecurityTokenHandler().WriteToken(tokenOptions);
 
-        return new TokenDto { AccessToken = accessToken };
+        return Result<TokenDto>.Success(new TokenDto { AccessToken = accessToken });
     }
 }

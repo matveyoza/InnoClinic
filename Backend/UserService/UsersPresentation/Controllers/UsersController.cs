@@ -66,14 +66,6 @@ namespace UsersPresentation.Controllers
             return Ok(user);
         }
 
-        [HttpGet("doctors", Name = "GetDoctors")]
-        [Authorize(Roles = $"{AppRoles.Patient},{AppRoles.Admin}")]
-        public async Task<IActionResult> GetDoctors(CancellationToken cancellationToken)
-        {
-            var doctors = await _userService.GetDoctorsAsync(cancellationToken);
-            return Ok(doctors);
-        }
-
         [AllowAnonymous]
         [HttpPost("profile")]
         public async Task<IActionResult> CreateUserProfile([FromBody] UserProfileDto profileDto)
@@ -88,9 +80,9 @@ namespace UsersPresentation.Controllers
             return Created();
         }
 
-        [HttpDelete("profile")]
+        [HttpDelete("profile/{id:guid}")]
         [Authorize(Roles = $"{AppRoles.Admin}")]
-        public async Task<IActionResult> DeleteUserAsync([FromBody] Guid id)
+        public async Task<IActionResult> DeleteUserAsync(Guid id)
         {
             var result = await _userService.DeleteUserAsync(id);
 

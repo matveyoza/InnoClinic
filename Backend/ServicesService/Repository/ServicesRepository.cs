@@ -1,6 +1,7 @@
 ﻿using Entities.Contracts;
 using Entities.Models;
 using Microsoft.EntityFrameworkCore;
+using Repository.Persistense;
 
 namespace Repository
 {
@@ -30,10 +31,34 @@ namespace Repository
                 .ToListAsync(cancellationToken);
         }
 
-        public async Task<bool> HasOverlapAsync(Guid doctorId, DateOnly date, TimeOnly startTime, CancellationToken cancellationToken = default) =>
-            await _context.BookedTimeSegments.AnyAsync(s => s.DoctorId == doctorId && s.Date == date, cancellationToken);
+        public async Task<DoctorProfile?> GetDoctorProfileByUserIdAsync(Guid userId,CancellationToken cancellationToken = default) =>
+            await _context.DoctorProfiles.AsNoTracking().SingleOrDefaultAsync(p => p.UserId == userId, cancellationToken);
 
-        public void Add(BookedTimeSegment segment) =>
+        public async Task<bool> HasOverlapAsync(Guid doctorId, DateOnly date, TimeOnly startTime, int durationMinutes, CancellationToken cancellationToken = default)
+        {
+            var startDateTime = date.ToDateTime(startTime);
+            var endDateTime = startDateTime.AddMinutes(durationMinutes);
+
+            var previousDate = date.AddDays(-1);
+            var nextDate = date.AddDays(1);
+
+            var candidateSegments = await _context.BookedTimeSegments
+                .AsNoTracking()
+                .Where(s => s.DoctorId == doctorId
+                    && (s.Date == previousDate || s.Date == date || s.Date == nextDate))
+                .Select(s => new { s.Date, s.StartTime })
+                .ToListAsync(cancellationToken);
+
+            return candidateSegments.Any(booked =>
+            {
+                var bookedStart = booked.Date.ToDateTime(booked.StartTime);
+                var bookedEnd = bookedStart.AddMinutes(durationMinutes);
+
+                return bookedStart < endDateTime && startDateTime < bookedEnd;
+            });
+        }
+
+        public void AddBookedSegment(BookedTimeSegment segment) =>
             _context.BookedTimeSegments.Add(segment);
 
         public async Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
@@ -41,5 +66,32 @@ namespace Repository
 
         public async Task<IEnumerable<DoctorProfile>> GetAllDoctorProfilesAsync(CancellationToken cancellationToken = default) =>
             await _context.DoctorProfiles.AsNoTracking().ToListAsync(cancellationToken);
+
+        public void AddDoctorProfile(DoctorProfile profile) =>
+            _context.DoctorProfiles.Add(profile);
+
+        public async Task<bool> DeleteDoctorProfileByUserIdAsync(Guid userId, CancellationToken cancellationToken = default)
+        {
+            var profile = await _context.DoctorProfiles.SingleOrDefaultAsync(p => p.UserId == userId, cancellationToken);
+
+            if (profile is null)
+            {
+                return false;
+            }
+
+            _context.DoctorProfiles.Remove(profile);
+            return true;
+        }
+
+        public async Task<bool> DeleteTimeSegmentAsync(Guid id, CancellationToken cancellationToken = default)
+        {
+            var segment = await _context.BookedTimeSegments.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+
+            if (segment is null)
+                return false;
+
+            _context.BookedTimeSegments.Remove(segment);
+            return true;
+        }
     }
 }

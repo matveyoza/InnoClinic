@@ -16,20 +16,21 @@ namespace Service;
 
 public class AuthService : IAuthService
 {
-    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IUsersClient _usersClient;
+    private readonly IServicesClient _servicesClient;
     private readonly UserManager<User> _userManager;
     private readonly IConfiguration _configuration;
     private readonly ILogger<AuthService> _logger;
     private readonly IMapper _mapper;
 
-    public AuthService(UserManager<User> userManager, IHttpClientFactory httpClientFactory, IConfiguration configuration, ILogger<AuthService> logger,
-        IMapper mapper)
+    public AuthService(UserManager<User> userManager, IConfiguration configuration, ILogger<AuthService> logger, IMapper mapper, IUsersClient usersClient, IServicesClient servicesClient)
     {
         _userManager = userManager;
-        _httpClientFactory = httpClientFactory;
         _configuration = configuration;
         _logger = logger;
         _mapper = mapper;
+        _usersClient = usersClient;
+        _servicesClient = servicesClient;
     }
 
     public async Task<bool> RegisterUserAsync(UserForRegistrationDto registerDto)
@@ -56,16 +57,32 @@ public class AuthService : IAuthService
             return false;
         }
 
-        var profileDto = _mapper.Map<UserProfileCreationDto>(registerDto);
-        profileDto.Id = user.Id;
-        profileDto.Role = assignedRole;
+        var userProfileDto = _mapper.Map<UserProfileCreationDto>(registerDto);
+        var doctorProfileDto = _mapper.Map<DoctorProfileCreationDto>(registerDto);
+        userProfileDto.Id = user.Id;
+        userProfileDto.Role = assignedRole;
+        doctorProfileDto.UserId = user.Id;
 
-        var profileCreated = await CreateUserProfileAsync(profileDto);
+        var userProfileCreated = await _usersClient.CreateUserProfileAsync(userProfileDto);
+        var doctorProfileCreated = await _servicesClient.CreateDoctorProfileAsync(doctorProfileDto);
 
-        if (!profileCreated)
+        if (!userProfileCreated || !doctorProfileCreated)
         {
+            if (userProfileCreated)
+            {
+                await _usersClient.DeleteUserProfileAsync(Guid.Parse(user.Id));
+            }
+
+            if (doctorProfileCreated)
+            {
+                await _servicesClient.DeleteDoctorProfileAsync(Guid.Parse(user.Id));
+            }
+
             await _userManager.DeleteAsync(user);
-            _logger.LogError("User profile creation failed for {Email}. Rolled back user {Id}.", registerDto.Email, user.Id);
+            _logger.LogError(
+                "Profile creation failed for {Email} (UserProfile: {UserCreated}, DoctorProfile: {DoctorCreated}). Rolled back all created instances for {Id}.",
+                registerDto.Email, userProfileCreated, doctorProfileCreated, user.Id);
+
             return false;
         }
 
@@ -118,23 +135,5 @@ public class AuthService : IAuthService
         var accessToken = new JwtSecurityTokenHandler().WriteToken(tokenOptions);
 
         return new TokenDto { AccessToken = accessToken };
-    }
-
-    private async Task<bool> CreateUserProfileAsync(UserProfileCreationDto profileDto)
-    {
-        try
-        {
-            var client = _httpClientFactory.CreateClient("UserService");
-            var jsonString = JsonSerializer.Serialize(profileDto);
-            var httpContent = new StringContent(jsonString, Encoding.UTF8, "application/json");
-
-            var response = await client.PostAsync($"{AppConstants.ApiRoute}/users/profile", httpContent);
-            return response.IsSuccessStatusCode;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to connect to UserService when creating profile for {UserId}", profileDto.Id);
-            return false;
-        }
     }
 }

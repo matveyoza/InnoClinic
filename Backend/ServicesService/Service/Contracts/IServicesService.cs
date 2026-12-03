@@ -1,4 +1,6 @@
-﻿using Service.Shared.DataTransferObjects;
+﻿using Entities.Shared;
+using Service.Shared.DataTransferObjects;
+using System.Security.Claims;
 
 namespace Service.Contracts
 {
@@ -6,7 +8,10 @@ namespace Service.Contracts
     {
         Task<IEnumerable<BookedTimeSegmentDto>> GetDoctorBookedSegmentsAsync(Guid doctorId, DateOnly? date = null, CancellationToken cancellationToken = default);
 
-        Task<bool> BookTimeSegmentAsync(BookTimeSegmentDto dto, CancellationToken cancellationToken = default);
+        Task<Result<BookedTimeSegmentDto>> BookTimeSegmentAsync(BookTimeSegmentDto dto, CancellationToken cancellationToken = default);
         Task<IEnumerable<DoctorProfileDto>> GetAllDoctorProfilesAsync(CancellationToken cancellationToken = default);
+        Task<Result> CreateDoctorProfileAsync(CreateDoctorProfileDto dto, CancellationToken cancellationToken = default);
+        Task<Result> DeleteDoctorAsync(Guid id, CancellationToken cancellationToken);
+        Task<Result> DeleteTimeSegmentAsync(Guid id, ClaimsPrincipal? user = null, CancellationToken cancellationToken = default);
     }
 }

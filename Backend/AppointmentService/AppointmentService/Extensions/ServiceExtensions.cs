@@ -71,9 +71,11 @@ namespace AppointmentPresentation.Extensions
                 {
                     OnMessageReceived = context =>
                     {
-                        if (context.Request.Cookies.ContainsKey("AuthToken"))
+                        if (string.IsNullOrEmpty(context.Token) &&
+                            context.Request.Cookies.TryGetValue("AuthToken", out var cookieToken) &&
+                            !string.IsNullOrWhiteSpace(cookieToken))
                         {
-                            context.Token = context.Request.Cookies["AuthToken"];
+                            context.Token = cookieToken;
                         }
                         return Task.CompletedTask;
                     }

@@ -11,6 +11,11 @@ namespace Service.Mapping
             CreateMap<BookedTimeSegment, BookedTimeSegmentDto>();
             CreateMap<BookTimeSegmentDto, BookedTimeSegment>();
             CreateMap<DoctorProfile, DoctorProfileDto>();
+            CreateMap<CreateDoctorProfileDto, DoctorProfile>()
+                .ForMember(dest => dest.Id, opt => opt.Ignore());
+
+            CreateMap<DoctorProfile, DoctorProfileDto>()
+                .ForMember(dest => dest.Id, opt => opt.MapFrom(src => src.UserId));
         }
     }
 }

@@ -24,14 +24,34 @@ const STATUS_STYLES: Record<AppointmentStatus, string> = {
     [AppointmentStatus.Cancelled]: 'bg-slate-100 text-slate-500 border-slate-200',
 };
 
+const isPastAppointment = (dateStr: string, timeStr: string): boolean => {
+    if (!dateStr) return false;
+    const normalizedTime = timeStr
+        ? (timeStr.length === 5 ? `${timeStr}:00` : timeStr)
+        : "23:59:59";
+    const appointmentDateTime = new Date(`${dateStr}T${normalizedTime}`);
+    if (Number.isNaN(appointmentDateTime.getTime())) return false;
+    return appointmentDateTime < new Date();
+};
+
 export const AppointmentCard = ({ appointment }: AppointmentCardProps) => {
     const user = useUserStore((state) => state.user);
     const [selectedDoc, setSelectedDoc] = useState<AppointmentDocument | null>(null);
 
+    const isUpcoming =
+        appointment.status === AppointmentStatus.Upcoming ||
+        String(appointment.status).toLowerCase() === 'upcoming' ||
+        Number(appointment.status) === 0;
+
+    const effectiveStatus =
+        isUpcoming && isPastAppointment(appointment.date, appointment.time)
+            ? AppointmentStatus.Cancelled
+            : appointment.status;
+
     const isDoctor = user?.roles?.includes('Doctor') ?? false;
     const isAdmin = user?.roles?.includes('Admin') ?? false;
 
-    const StatusBadge = STATUS_STYLES[appointment.status] ?? 'bg-slate-50 text-slate-700 border-slate-200';
+    const StatusBadge = STATUS_STYLES[effectiveStatus] ?? 'bg-slate-50 text-slate-700 border-slate-200';
 
     const displayName = isDoctor 
         ? appointment.patientName 
@@ -100,7 +120,7 @@ export const AppointmentCard = ({ appointment }: AppointmentCardProps) => {
 
             <div className="flex flex-col md:items-end md:justify-self-end gap-2 w-full md:w-auto">
                 <span className={`text-xs px-2.5 py-1 rounded-full border font-semibold w-fit ${StatusBadge}`}>
-                    {appointment.status}
+                    {effectiveStatus}
                 </span>
 
                 {appointment.documents && appointment.documents.length > 0 && (

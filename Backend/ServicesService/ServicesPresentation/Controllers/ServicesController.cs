@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Service.Contracts;
 using Service.Shared.DataTransferObjects;
 using InnoClinic.Shared.Constants;
+using Entities.Shared;
 
 namespace ServicesPresentation.Controllers
 {
@@ -17,32 +18,73 @@ namespace ServicesPresentation.Controllers
             _servicesService = servicesService;
         }
 
-        [HttpGet("doctor/{doctorId:guid}")]
+        [HttpGet("time-segments/{doctorId:guid}")]
         [Authorize(Roles = $"{AppRoles.Admin},{AppRoles.Patient}")]
-        public async Task<IActionResult> GetByDoctor(Guid doctorId, [FromQuery] DateOnly? date, CancellationToken cancellationToken)
+        public async Task<IActionResult> GetBookedSegmentsByDoctorId(Guid doctorId, [FromQuery] DateOnly? date, CancellationToken cancellationToken)
         {
             var segments = await _servicesService.GetDoctorBookedSegmentsAsync(doctorId, date, cancellationToken);
             return Ok(segments);
         }
 
-        [HttpPost]
+        [HttpPost("time-segments")]
         [Authorize(Roles = $"{AppRoles.Admin},{AppRoles.Patient}")]
         public async Task<IActionResult> BookSegment([FromBody] BookTimeSegmentDto dto, CancellationToken cancellationToken)
         {
-            var created = await _servicesService.BookTimeSegmentAsync(dto, cancellationToken);
+            var result = await _servicesService.BookTimeSegmentAsync(dto, cancellationToken);
+            if (result.IsFailure)
+                return MapError(result.Error);
 
-            if(!created)
-                return BadRequest(new { message = "Time segment booking failed." });
-
-            return Created();
+            return StatusCode(StatusCodes.Status201Created, result.Value);
         }
 
         [HttpGet("doctor-profiles")]
-
-        public async Task<ActionResult<IEnumerable<DoctorProfileDto>>> GetDoctorProfiles(CancellationToken cancellationToken)
+        [Authorize]
+        public async Task<IActionResult> GetDoctorProfiles(CancellationToken cancellationToken)
         {
             var profiles = await _servicesService.GetAllDoctorProfilesAsync(cancellationToken);
             return Ok(profiles);
         }
+
+        [HttpPost("doctor-profiles")]
+        [Authorize(Roles = $"{AppRoles.Admin}")]
+        public async Task<IActionResult> CreateDoctorProfile([FromBody] CreateDoctorProfileDto profileDto, CancellationToken cancellationToken)
+        {
+            var result = await _servicesService.CreateDoctorProfileAsync(profileDto, cancellationToken);
+            if (result.IsFailure)
+                return MapError(result.Error);
+
+            return Created();
+        }
+
+        [HttpDelete("doctor-profiles/{id:guid}")]
+        [Authorize(Roles = $"{AppRoles.Admin}")]
+        public async Task<IActionResult> DeleteDoctorAsync(Guid id, CancellationToken cancellationToken)
+        {
+            var result = await _servicesService.DeleteDoctorAsync(id, cancellationToken);
+            if (result.IsFailure)
+                return MapError(result.Error);
+
+            return NoContent();
+        }
+
+        [Authorize(Roles = $"{AppRoles.Patient},{AppRoles.Admin}")]
+        [HttpDelete("time-segments/{id:guid}")]
+        public async Task<IActionResult> DeleteTimeSegment(Guid id, CancellationToken cancellationToken)
+        {
+            var result = await _servicesService.DeleteTimeSegmentAsync(id, User, cancellationToken);
+            if (result.IsFailure)
+                return MapError(result.Error);
+
+            return NoContent();
+        }
+
+        private IActionResult MapError(Error error) => error.Code switch
+        {
+            "BadRequest" or "Validation" => BadRequest(new { message = error.Message }),
+            "Conflict" => Conflict(new { message = error.Message }),
+            "NotFound" => NotFound(new { message = error.Message }),
+            "Forbidden" => StatusCode(StatusCodes.Status403Forbidden, new { message = error.Message }),
+            _ => BadRequest(new { message = error.Message })
+        };
     }
 }

@@ -31,6 +31,11 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           secure: false,
         },
+        '/api/services': {
+          target: env.VITE_SERVICE_SERVICE_URL,
+          changeOrigin: true,
+          secure: false,
+        },
       },
     },
   };

@@ -45,14 +45,5 @@ namespace Repository.Persistence.Extensions
                 }
             );
         }
-
-        public static void ConfigureDoctorProfile(this ModelBuilder modelBuilder)
-        {
-            modelBuilder.Entity<User>()
-                .HasOne(u => u.DoctorProfile)
-                .WithOne(d => d.User)
-                .HasForeignKey<DoctorProfile>(d => d.UserId)
-                .OnDelete(DeleteBehavior.Cascade);
-        }
     }
 }

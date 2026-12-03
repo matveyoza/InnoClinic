@@ -1,10 +1,12 @@
 ﻿using AutoMapper;
 using Entities.Contracts;
 using Entities.Models;
+using Entities.Shared;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Service.Contracts;
 using Service.Shared.DataTransferObjects;
-using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 
 namespace Service
 {
@@ -28,20 +30,20 @@ namespace Service
             return _mapper.Map<IEnumerable<BookedTimeSegmentDto>>(segments);
         }
 
-        public async Task<BookedTimeSegmentDto?> BookTimeSegmentAsync(BookTimeSegmentDto dto, CancellationToken cancellationToken = default)
+        public async Task<Result<BookedTimeSegmentDto>> BookTimeSegmentAsync(BookTimeSegmentDto dto, CancellationToken cancellationToken = default)
         {
             var appointmentStart = dto.Date.ToDateTime(dto.StartTime);
             if (appointmentStart <= DateTime.Now)
-                throw new ArgumentException("Cannot book a time segment in the past.");
+                return Result.Failure<BookedTimeSegmentDto>(new Error("BadRequest", "Cannot book a time segment in the past."));
 
             var doctorProfile = await _repository.GetDoctorProfileByUserIdAsync(dto.DoctorId, cancellationToken);
             if (doctorProfile is null)
-                throw new KeyNotFoundException("Doctor profile not found.");
+                return Result.Failure<BookedTimeSegmentDto>(new Error("BadRequest", "Doctor profile not found."));
 
             var isOverlapping = await _repository.HasOverlapAsync(dto.DoctorId, dto.Date, dto.StartTime, doctorProfile.AppointmentDuration, cancellationToken);
 
             if (isOverlapping)
-                throw new InvalidOperationException("This time segment is already booked.");
+                return Result.Failure<BookedTimeSegmentDto>(new Error("Conflict", "This time segment is already booked."));
 
             var segment = _mapper.Map<BookedTimeSegment>(dto);
             segment.Id = Guid.NewGuid();
@@ -54,10 +56,13 @@ namespace Service
             }
             catch (DbUpdateException ex)
             {
-                throw new InvalidOperationException("This time segment is already booked.", ex);
+                _logger.LogWarning(ex, "Duplicate or conflicting time segment for DoctorId {DoctorId} on {Date} at {StartTime}", dto.DoctorId, dto.Date, dto.StartTime);
+
+                return Result.Failure<BookedTimeSegmentDto>(new Error("Conflict", "This time segment is already booked."));
             }
 
-            return _mapper.Map<BookedTimeSegmentDto>(segment);
+            var createdDto = _mapper.Map<BookedTimeSegmentDto>(segment);
+            return Result.Success(createdDto);
         }
 
         public async Task<IEnumerable<DoctorProfileDto>> GetAllDoctorProfilesAsync(CancellationToken cancellationToken = default)
@@ -66,45 +71,45 @@ namespace Service
             return _mapper.Map<IEnumerable<DoctorProfileDto>>(profiles);
         }
 
-        public async Task<bool> CreateDoctorProfileAsync(CreateDoctorProfileDto dto, CancellationToken cancellationToken = default)
+        public async Task<Result> CreateDoctorProfileAsync(CreateDoctorProfileDto dto, CancellationToken cancellationToken = default)
         {
             if (dto.AppointmentDuration <= 0)
-            {
-                return false;
-            }
+                return Result.Failure(new Error("BadRequest", "Appointment duration must be greater than zero."));
 
             var profile = _mapper.Map<DoctorProfile>(dto);
             profile.Id = Guid.NewGuid();
+
             try
             {
                 _repository.AddDoctorProfile(profile);
                 await _repository.SaveChangesAsync(cancellationToken);
             }
-            catch
+            catch (DbUpdateException ex)
             {
-                return false;
+                _logger.LogError(ex, "Failed to create doctor profile for UserId {UserId}", dto.UserId);
+                return Result.Failure(new Error("BadRequest", "Doctor profile creation failed."));
             }
 
-            return true;
+            return Result.Success();
         }
 
-        public async Task<bool> DeleteDoctorAsync(Guid id, CancellationToken cancellationToken)
+        public async Task<Result> DeleteDoctorAsync(Guid id, CancellationToken cancellationToken)
         {
-            var result = await _repository.DeleteDoctorProfileByUserIdAsync(id, cancellationToken);
+            var deleted = await _repository.DeleteDoctorProfileByUserIdAsync(id, cancellationToken);
+            if (!deleted)
+                return Result.Failure(new Error("NotFound", $"Doctor profile {id} not found."));
 
-            if (!result)
-                return false;
-
-            return true;
+            return Result.Success();
         }
 
-        public async Task DeleteTimeSegmentAsync(Guid id, CancellationToken cancellationToken = default)
+        public async Task<Result> DeleteTimeSegmentAsync(Guid id, ClaimsPrincipal? user = null, CancellationToken cancellationToken = default)
         {
             var deleted = await _repository.DeleteTimeSegmentAsync(id, cancellationToken);
             if (!deleted)
-                throw new KeyNotFoundException($"Time segment {id} not found.");
+                return Result.Failure(new Error("NotFound", $"Time segment {id} not found."));
 
             await _repository.SaveChangesAsync(cancellationToken);
+            return Result.Success();
         }
     }
 }

@@ -36,14 +36,25 @@ namespace Repository
 
         public async Task<bool> HasOverlapAsync(Guid doctorId, DateOnly date, TimeOnly startTime, int durationMinutes, CancellationToken cancellationToken = default)
         {
-            var endTime = startTime.AddMinutes(durationMinutes);
+            var startDateTime = date.ToDateTime(startTime);
+            var endDateTime = startDateTime.AddMinutes(durationMinutes);
 
-            var segments = await _context.BookedTimeSegments.Where(s => s.DoctorId == doctorId && s.Date == date).Select(s => s.StartTime).ToListAsync(cancellationToken);
+            var previousDate = date.AddDays(-1);
+            var nextDate = date.AddDays(1);
 
-            return segments.Any(bookedStart =>
+            var candidateSegments = await _context.BookedTimeSegments
+                .AsNoTracking()
+                .Where(s => s.DoctorId == doctorId
+                    && (s.Date == previousDate || s.Date == date || s.Date == nextDate))
+                .Select(s => new { s.Date, s.StartTime })
+                .ToListAsync(cancellationToken);
+
+            return candidateSegments.Any(booked =>
             {
+                var bookedStart = booked.Date.ToDateTime(booked.StartTime);
                 var bookedEnd = bookedStart.AddMinutes(durationMinutes);
-                return bookedStart < endTime && startTime < bookedEnd;
+
+                return bookedStart < endDateTime && startDateTime < bookedEnd;
             });
         }
 

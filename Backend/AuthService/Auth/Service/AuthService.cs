@@ -39,21 +39,30 @@ namespace Service
             var createResult = await _userManager.CreateAsync(user, registerDto.Password);
 
             if (!createResult.Succeeded)
-                return Result.Failure(statusCode: StatusCodes.Status400BadRequest);
+            {
+                var errors = string.Join(", ", createResult.Errors.Select(e => e.Description));
+                _logger.LogError("Failed registration attempt for {Email}. Errors: {Errors}", registerDto.Email, errors);
+                return Result.Failure(errors, statusCode: StatusCodes.Status400BadRequest);
+            }
 
             var assignedRole = string.IsNullOrWhiteSpace(registerDto.Role) ? "Patient" : registerDto.Role.Trim();
 
             var roleResult = await _userManager.AddToRoleAsync(user, assignedRole);
 
             if (!roleResult.Succeeded)
-                return Result.Failure(statusCode: StatusCodes.Status400BadRequest);
+            {
+                await _userManager.DeleteAsync(user);
+                var errors = string.Join(", ", roleResult.Errors.Select(e => e.Description));
+                _logger.LogError("Failed to add role {Role} to user {Email}. Errors: {Errors}", assignedRole, registerDto.Email, errors);
+                return Result.Failure(errors, statusCode: StatusCodes.Status400BadRequest);
+            }
 
             var isDoctor = string.Equals(assignedRole, "Doctor", StringComparison.OrdinalIgnoreCase);
 
             var userProfileDto = _mapper.Map<UserProfileCreationDto>(registerDto);
             userProfileDto.Id = user.Id;
             userProfileDto.Role = assignedRole;
-
+            
             var userProfileCreated = await _usersClient.CreateUserProfileAsync(userProfileDto);
 
             DoctorProfileCreationDto? doctorProfileDto = null;
@@ -70,7 +79,7 @@ namespace Service
             {
                 await RollbackRegistrationAsync(user, isDoctor, userProfileCreated, doctorProfileCreated, registerDto.Email);
 
-                return Result.Failure(statusCode: StatusCodes.Status502BadGateway);
+                return Result.Failure($"Failed to create profile (UserProfile: {userProfileCreated}, DoctorProfile: {doctorProfileCreated}).", statusCode: StatusCodes.Status502BadGateway);
             }
 
             _logger.LogInformation("User successfully registered: {Email} with role {Role} (IsDoctor: {IsDoctor})", registerDto.Email, assignedRole, isDoctor);
@@ -84,7 +93,7 @@ namespace Service
 
             if (user == null || !await _userManager.CheckPasswordAsync(user, userForAuth.Password))
             {
-                return Result<User>.Failure(statusCode: StatusCodes.Status404NotFound);
+                return Result<User>.Failure("Invalid credentials.", statusCode: StatusCodes.Status401Unauthorized);
             }
 
             return Result<User>.Success(user, statusCode: StatusCodes.Status200OK);
@@ -100,17 +109,17 @@ namespace Service
             if (string.IsNullOrWhiteSpace(secretKey))
             {
                 _logger.LogError("JWT_SECRET_KEY is missing or empty.");
-                return Result<TokenDto>.Failure(statusCode: StatusCodes.Status401Unauthorized);
+                return Result<TokenDto>.Failure("JWT secret key is not configured.", statusCode: StatusCodes.Status500InternalServerError);
             }
 
             var roles = await _userManager.GetRolesAsync(user);
 
             var claims = new List<Claim>
-        {
-            new(ClaimTypes.Name, user.UserName ?? user.Email ?? string.Empty),
-            new(ClaimTypes.Email, user.Email ?? string.Empty),
-            new("sub", user.Id)
-        };
+            {
+                new(ClaimTypes.Name, user.UserName ?? user.Email ?? string.Empty),
+                new(ClaimTypes.Email, user.Email ?? string.Empty),
+                new("sub", user.Id)
+            };
 
             foreach (var role in roles)
             {

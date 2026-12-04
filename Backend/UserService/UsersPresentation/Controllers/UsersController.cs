@@ -28,16 +28,12 @@ namespace UsersPresentation.Controllers
             var userIdClaim = User.FindFirst("sub")?.Value;
 
             if (string.IsNullOrEmpty(userIdClaim) || !Guid.TryParse(userIdClaim, out var userId))
-            {
-                return StatusCode(StatusCodes.Status401Unauthorized);
-            }
+                return StatusCode(StatusCodes.Status401Unauthorized, "Invalid or missing user ID claim in token.");
 
             var userResult = await _userService.GetUserByIdAsync(userId, cancellationToken);
 
             if (!userResult.IsSuccess)
-            {
-                return StatusCode(userResult.StatusCode);
-            }
+                return StatusCode(userResult.StatusCode, userResult.ErrorMessage);
 
             var currentUser = userResult.Value;
             currentUser.Role = User.FindAll("role").Select(c => c.Value).ToArray();
@@ -52,9 +48,7 @@ namespace UsersPresentation.Controllers
             var usersResult = await _userService.GetUsersAsync(cancellationToken);
 
             if (!usersResult.IsSuccess)
-            {
-                return StatusCode(usersResult.StatusCode);
-            }
+                return StatusCode(usersResult.StatusCode, usersResult.ErrorMessage);
 
             return StatusCode(usersResult.StatusCode, usersResult.Value);
         }
@@ -66,9 +60,7 @@ namespace UsersPresentation.Controllers
             var userResult = await _userService.GetUserByIdAsync(id, cancellationToken);
 
             if (!userResult.IsSuccess)
-            {
-                return StatusCode(userResult.StatusCode);
-            }
+                return StatusCode(userResult.StatusCode, userResult.ErrorMessage);
 
             return StatusCode(userResult.StatusCode, userResult.Value);
         }
@@ -79,6 +71,9 @@ namespace UsersPresentation.Controllers
         {
             var result = await _userService.CreateUserProfileAsync(profileDto);
 
+            if (!result.IsSuccess)
+                return StatusCode(result.StatusCode, result.ErrorMessage);
+
             return StatusCode(result.StatusCode);
         }
 
@@ -87,6 +82,9 @@ namespace UsersPresentation.Controllers
         public async Task<IActionResult> DeleteUserAsync(Guid id)
         {
             var result = await _userService.DeleteUserAsync(id);
+
+            if (!result.IsSuccess)
+                return StatusCode(result.StatusCode, result.ErrorMessage);
 
             return StatusCode(result.StatusCode);
         }

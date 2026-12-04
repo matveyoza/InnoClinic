@@ -7,7 +7,6 @@ using Service.Shared.DataTransferObjects;
 
 namespace Auth.Controllers
 {
-
     [ApiController]
     [Route("api/auth")]
     public class AuthController : ControllerBase
@@ -28,7 +27,7 @@ namespace Auth.Controllers
 
             if (!result.IsSuccess)
             {
-                return StatusCode(result.StatusCode);
+                return StatusCode(result.StatusCode, result.ErrorMessage);
             }
 
             return StatusCode(result.StatusCode);
@@ -39,13 +38,13 @@ namespace Auth.Controllers
         {
             var authResult = await _authService.AuthenticateUserAsync(userDto);
             if (!authResult.IsSuccess)
-                return StatusCode(authResult.StatusCode);
+                return StatusCode(authResult.StatusCode, authResult.ErrorMessage);
 
             var user = authResult.Value;
 
             var tokenResult = await _authService.CreateTokenAsync(user);
             if (!tokenResult.IsSuccess)
-                return StatusCode(tokenResult.StatusCode);
+                return StatusCode(tokenResult.StatusCode, tokenResult.ErrorMessage);
 
             var tokenDto = tokenResult.Value;
 
@@ -59,7 +58,7 @@ namespace Auth.Controllers
             });
 
             var roles = await _userManager.GetRolesAsync(user);
-            var primaryRole = roles.FirstOrDefault() ?? "Patient";
+            var primaryRole = roles.FirstOrDefault();
 
             return StatusCode(tokenResult.StatusCode, new
             {

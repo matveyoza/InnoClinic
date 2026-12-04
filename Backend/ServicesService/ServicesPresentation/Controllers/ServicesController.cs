@@ -22,6 +22,9 @@ namespace ServicesPresentation.Controllers
         public async Task<IActionResult> GetBookedSegmentsByDoctorId(Guid doctorId, [FromQuery] DateOnly? date, CancellationToken cancellationToken)
         {
             var segments = await _servicesService.GetDoctorBookedSegmentsAsync(doctorId, date, cancellationToken);
+            if (!segments.IsSuccess)
+                return StatusCode(segments.StatusCode, segments.ErrorMessage);
+
             return StatusCode(segments.StatusCode, segments.Value);
         }
 
@@ -31,7 +34,7 @@ namespace ServicesPresentation.Controllers
         {
             var result = await _servicesService.BookTimeSegmentAsync(dto, cancellationToken);
             if (!result.IsSuccess)
-                return StatusCode(result.StatusCode);
+                return StatusCode(result.StatusCode, result.ErrorMessage);
 
             return StatusCode(result.StatusCode, result.Value);
         }
@@ -41,13 +44,18 @@ namespace ServicesPresentation.Controllers
         public async Task<IActionResult> GetDoctorProfiles(CancellationToken cancellationToken)
         {
             var profiles = await _servicesService.GetAllDoctorProfilesAsync(cancellationToken);
+            if (!profiles.IsSuccess)
+                return StatusCode(profiles.StatusCode, profiles.ErrorMessage);
+
             return StatusCode(profiles.StatusCode, profiles.Value);
         }
 
         [HttpPost("doctor-profiles")]
         public async Task<IActionResult> CreateDoctorProfile([FromBody] CreateDoctorProfileDto profileDto, CancellationToken cancellationToken)
         {
-            var result = await _servicesService.CreateDoctorProfileAsync(profileDto, cancellationToken);;
+            var result = await _servicesService.CreateDoctorProfileAsync(profileDto, cancellationToken);
+            if (!result.IsSuccess)
+                return StatusCode(result.StatusCode, result.ErrorMessage);
 
             return StatusCode(result.StatusCode);
         }
@@ -57,6 +65,8 @@ namespace ServicesPresentation.Controllers
         public async Task<IActionResult> DeleteDoctorAsync(Guid id, CancellationToken cancellationToken)
         {
             var result = await _servicesService.DeleteDoctorAsync(id, cancellationToken);
+            if (!result.IsSuccess)
+                return StatusCode(result.StatusCode, result.ErrorMessage);
 
             return StatusCode(result.StatusCode);
         }
@@ -66,6 +76,8 @@ namespace ServicesPresentation.Controllers
         public async Task<IActionResult> DeleteTimeSegment(Guid id, CancellationToken cancellationToken)
         {
             var result = await _servicesService.DeleteTimeSegmentAsync(id, User, cancellationToken);
+            if (!result.IsSuccess)
+                return StatusCode(result.StatusCode, result.ErrorMessage);
 
             return StatusCode(result.StatusCode);
         }

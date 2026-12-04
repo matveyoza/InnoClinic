@@ -36,9 +36,7 @@ public class UserService : IUserService
         var user = await _userManager.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id.ToString(), cancellationToken);
 
         if (user is null)
-        {
-            return Result<UserDto>.Failure(statusCode: StatusCodes.Status404NotFound);
-        }
+            return Result<UserDto>.Failure($"User with ID '{id}' was not found.", statusCode: StatusCodes.Status404NotFound);
 
         var userDto = _mapper.Map<UserDto>(user);
         return Result<UserDto>.Success(userDto, statusCode: StatusCodes.Status200OK);
@@ -51,7 +49,11 @@ public class UserService : IUserService
         var result = await _userManager.CreateAsync(user);
 
         if (!result.Succeeded)
-            return Result.Failure(statusCode: StatusCodes.Status400BadRequest);
+        {
+            var errors = string.Join(", ", result.Errors.Select(e => $"{e.Code}: {e.Description}"));
+            _logger.LogError("Failed profile creation for ID {UserId}. Errors: {Errors}", user.Id, errors);
+            return Result.Failure(errors, statusCode: StatusCodes.Status400BadRequest);
+        }
 
         if (!string.IsNullOrWhiteSpace(profileDto.Role))
         {
@@ -60,7 +62,7 @@ public class UserService : IUserService
             {
                 _logger.LogWarning("Profile created, but failed to add role {Role} in UserService.", profileDto.Role);
                 await _userManager.DeleteAsync(user);
-                return Result.Failure(statusCode: StatusCodes.Status500InternalServerError);
+                return Result.Failure($"Failed to assign role '{profileDto.Role}' to user.", statusCode: StatusCodes.Status500InternalServerError);
             }
         }
 
@@ -72,14 +74,16 @@ public class UserService : IUserService
         var user = await _userManager.FindByIdAsync(id.ToString());
 
         if (user is null)
-        {
-            return Result.Failure(statusCode: StatusCodes.Status404NotFound);
-        }
+            return Result.Failure($"User with ID '{id}' was not found.", statusCode: StatusCodes.Status404NotFound);
 
         var result = await _userManager.DeleteAsync(user);
 
         if (!result.Succeeded)
-            return Result.Failure(statusCode: StatusCodes.Status400BadRequest);
+        {
+            var errors = string.Join(", ", result.Errors.Select(e => $"{e.Code}: {e.Description}"));
+            _logger.LogError("Failed to delete user with ID {UserId}. Errors: {Errors}", id, errors);
+            return Result.Failure(errors, statusCode: StatusCodes.Status400BadRequest);
+        }
 
         return Result.Success(statusCode: StatusCodes.Status204NoContent);
     }

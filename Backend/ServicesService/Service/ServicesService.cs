@@ -37,16 +37,16 @@ namespace Service
         {
             var appointmentStart = dto.Date.ToDateTime(dto.StartTime);
             if (appointmentStart <= DateTime.Now)
-                return Result<BookedTimeSegmentDto>.Failure(statusCode: StatusCodes.Status400BadRequest);
+                return Result<BookedTimeSegmentDto>.Failure("Cannot book a time segment in the past.", statusCode: StatusCodes.Status400BadRequest);
 
             var doctorProfile = await _repository.GetDoctorProfileByUserIdAsync(dto.DoctorId, cancellationToken);
             if (doctorProfile is null)
-                return Result<BookedTimeSegmentDto>.Failure(statusCode: StatusCodes.Status404NotFound);
+                return Result<BookedTimeSegmentDto>.Failure("Doctor profile not found.", statusCode: StatusCodes.Status404NotFound);
 
             var isOverlapping = await _repository.HasOverlapAsync(dto.DoctorId, dto.Date, dto.StartTime, doctorProfile.AppointmentDuration, cancellationToken);
 
             if (isOverlapping)
-                return Result<BookedTimeSegmentDto>.Failure(statusCode: StatusCodes.Status409Conflict);
+                return Result<BookedTimeSegmentDto>.Failure("This time segment is already booked.", statusCode: StatusCodes.Status409Conflict);
 
             var segment = _mapper.Map<BookedTimeSegment>(dto);
             segment.Id = Guid.NewGuid();
@@ -61,7 +61,7 @@ namespace Service
             {
                 _logger.LogWarning(ex, "Duplicate or conflicting time segment for DoctorId {DoctorId} on {Date} at {StartTime}", dto.DoctorId, dto.Date, dto.StartTime);
 
-                return Result<BookedTimeSegmentDto>.Failure(statusCode: StatusCodes.Status409Conflict);
+                return Result<BookedTimeSegmentDto>.Failure("This time segment is already booked.", statusCode: StatusCodes.Status409Conflict);
             }
 
             var createdDto = _mapper.Map<BookedTimeSegmentDto>(segment);
@@ -79,7 +79,7 @@ namespace Service
         public async Task<Result> CreateDoctorProfileAsync(CreateDoctorProfileDto dto, CancellationToken cancellationToken = default)
         {
             if (dto.AppointmentDuration <= 0)
-                return Result.Failure(statusCode: StatusCodes.Status400BadRequest);
+                return Result.Failure("Appointment duration must be greater than zero.", statusCode: StatusCodes.Status400BadRequest);
 
             var profile = _mapper.Map<DoctorProfile>(dto);
             profile.Id = Guid.NewGuid();
@@ -92,7 +92,7 @@ namespace Service
             catch (DbUpdateException ex)
             {
                 _logger.LogError(ex, "Failed to create doctor profile for UserId {UserId}", dto.UserId);
-                return Result.Failure(statusCode: StatusCodes.Status400BadRequest);
+                return Result.Failure("Doctor profile creation failed.", statusCode: StatusCodes.Status400BadRequest);
             }
 
             return Result.Success(statusCode: StatusCodes.Status201Created);
@@ -102,7 +102,7 @@ namespace Service
         {
             var deleted = await _repository.DeleteDoctorProfileByUserIdAsync(id, cancellationToken);
             if (!deleted)
-                return Result.Failure(statusCode: StatusCodes.Status404NotFound);
+                return Result.Failure($"Doctor profile {id} not found.", statusCode: StatusCodes.Status404NotFound);
 
             return Result.Success(statusCode: StatusCodes.Status204NoContent);
         }
@@ -111,7 +111,7 @@ namespace Service
         {
             var deleted = await _repository.DeleteTimeSegmentAsync(id, cancellationToken);
             if (!deleted)
-                return Result.Failure(statusCode: StatusCodes.Status404NotFound);
+                return Result.Failure($"Time segment {id} not found.", statusCode: StatusCodes.Status404NotFound);
 
             await _repository.SaveChangesAsync(cancellationToken);
             return Result.Success(statusCode: StatusCodes.Status204NoContent);

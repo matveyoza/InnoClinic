@@ -1,8 +1,8 @@
 ﻿using AutoMapper;
+using InnoClinic.Shared.Constants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Service.Contracts;
-using InnoClinic.Shared.Constants;
 using Service.Shared.DataTransferObjects;
 
 namespace UsersPresentation.Controllers
@@ -28,42 +28,41 @@ namespace UsersPresentation.Controllers
             var userIdClaim = User.FindFirst("sub")?.Value;
 
             if (string.IsNullOrEmpty(userIdClaim) || !Guid.TryParse(userIdClaim, out var userId))
-            {
-                return Unauthorized(new { message = "Invalid or missing user ID claim in token." });
-            }
+                return StatusCode(StatusCodes.Status401Unauthorized, "Invalid or missing user ID claim in token.");
 
-            var currentUser = await _userService.GetUserByIdAsync(userId, cancellationToken);
+            var userResult = await _userService.GetUserByIdAsync(userId, cancellationToken);
 
-            if (currentUser is null)
-            {
-                return NotFound(new { message = "User not found." });
-            }
+            if (!userResult.IsSuccess)
+                return StatusCode(userResult.StatusCode, userResult.ErrorMessage);
 
+            var currentUser = userResult.Value;
             currentUser.Role = User.FindAll("role").Select(c => c.Value).ToArray();
 
-            return Ok(currentUser);
+            return StatusCode(userResult.StatusCode, currentUser);
         }
 
         [HttpGet(Name = "GetUsers")]
         [Authorize(Roles = $"{AppRoles.Doctor},{AppRoles.Admin}")]
         public async Task<IActionResult> GetUsers(CancellationToken cancellationToken)
         {
-            var users = await _userService.GetUsersAsync(cancellationToken);
-            return Ok(users);
+            var usersResult = await _userService.GetUsersAsync(cancellationToken);
+
+            if (!usersResult.IsSuccess)
+                return StatusCode(usersResult.StatusCode, usersResult.ErrorMessage);
+
+            return StatusCode(usersResult.StatusCode, usersResult.Value);
         }
 
         [HttpGet("{id:guid}", Name = "UserById")]
         [Authorize(Roles = $"{AppRoles.Doctor},{AppRoles.Admin}")]
         public async Task<IActionResult> GetUser(Guid id, CancellationToken cancellationToken)
         {
-            var user = await _userService.GetUserByIdAsync(id, cancellationToken);
+            var userResult = await _userService.GetUserByIdAsync(id, cancellationToken);
 
-            if (user is null)
-            {
-                return NotFound(new { message = "User not found." });
-            }
+            if (!userResult.IsSuccess)
+                return StatusCode(userResult.StatusCode, userResult.ErrorMessage);
 
-            return Ok(user);
+            return StatusCode(userResult.StatusCode, userResult.Value);
         }
 
         [AllowAnonymous]
@@ -72,12 +71,10 @@ namespace UsersPresentation.Controllers
         {
             var result = await _userService.CreateUserProfileAsync(profileDto);
 
-            if (!result)
-            {
-                return BadRequest(new { message = "User profile creation failed." });
-            }
+            if (!result.IsSuccess)
+                return StatusCode(result.StatusCode, result.ErrorMessage);
 
-            return Created();
+            return StatusCode(result.StatusCode);
         }
 
         [HttpDelete("profile/{id:guid}")]
@@ -86,10 +83,10 @@ namespace UsersPresentation.Controllers
         {
             var result = await _userService.DeleteUserAsync(id);
 
-            if (!result)
-                return BadRequest(new { error = "Something went wrong during user deletion." });
+            if (!result.IsSuccess)
+                return StatusCode(result.StatusCode, result.ErrorMessage);
 
-            return NoContent();
+            return StatusCode(result.StatusCode);
         }
     }
 }

@@ -1,45 +1,46 @@
-﻿namespace Entities.Shared
+﻿using Microsoft.AspNetCore.Http;
+
+namespace Entities.Shared
 {
-    public class Result
+    namespace Entities.Shared
     {
-        public bool IsSuccess { get; }
-        public bool IsFailure => !IsSuccess;
-        public Error Error { get; }
-
-        protected Result(bool isSuccess, Error error)
+        public class Result
         {
-            if (isSuccess && error != Error.None)
-                throw new ArgumentException("Successful result cannot contain an error.", nameof(error));
+            public bool IsSuccess { get; }
+            public int StatusCode { get; }
+            public string? ErrorMessage { get; }
 
-            if (!isSuccess && error == Error.None)
-                throw new ArgumentException("Failed result must contain an error.", nameof(error));
+            protected Result(bool isSuccess, int? statusCode = null, string? errorMessage = null)
+            {
+                IsSuccess = isSuccess;
+                StatusCode = statusCode ?? (isSuccess ? StatusCodes.Status200OK : StatusCodes.Status400BadRequest);
+                ErrorMessage = isSuccess ? null : errorMessage;
+            }
 
-            IsSuccess = isSuccess;
-            Error = error;
+            public static Result Success(int statusCode = StatusCodes.Status200OK) =>
+                new(true, statusCode);
+
+            public static Result Failure(string? errorMessage = null, int statusCode = StatusCodes.Status400BadRequest) =>
+                new(false, statusCode, errorMessage);
         }
 
-        public static Result Success() => new(true, Error.None);
-        public static Result Failure(Error error) => new(false, error);
-
-        public static Result<T> Success<T>(T value) => Result<T>.Success(value);
-        public static Result<T> Failure<T>(Error error) => Result<T>.Failure(error);
-    }
-
-    public class Result<T> : Result
-    {
-        private readonly T? _value;
-
-        public T Value => IsSuccess
-            ? _value!
-            : throw new InvalidOperationException("Cannot access Value of a failed result.");
-
-        private Result(bool isSuccess, T? value, Error error)
-            : base(isSuccess, error)
+        public class Result<T> : Result
         {
-            _value = value;
-        }
+            private readonly T? _value;
 
-        public static Result<T> Success(T value) => new(true, value, Error.None);
-        public new static Result<T> Failure(Error error) => new(false, default, error);
+            public T Value => _value!;
+
+            private Result(bool isSuccess, T? value, int? statusCode = null, string? errorMessage = null)
+                : base(isSuccess, statusCode, errorMessage)
+            {
+                _value = value;
+            }
+
+            public static Result<T> Success(T value, int statusCode = StatusCodes.Status200OK) =>
+                new(true, value, statusCode);
+
+            public new static Result<T> Failure(string? errorMessage = null, int statusCode = StatusCodes.Status400BadRequest) =>
+                new(false, default, statusCode, errorMessage);
+        }
     }
 }

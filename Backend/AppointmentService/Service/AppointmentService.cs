@@ -5,6 +5,7 @@ using InnoClinic.Shared.Constants;
 using Service.Contracts;
 using Service.Shared.DataTransferObjects;
 using Service.Shared.Records;
+using Service.Shared.Exceptions;
 
 namespace Service
 {
@@ -46,20 +47,20 @@ namespace Service
                     break;
 
                 case AppRoles.Doctor:
-                    throw new UnauthorizedAccessException("Doctors are not allowed to create appointments.");
+                    throw new ForbiddenException("Doctors are not allowed to create appointments.");
 
                 default:
-                    throw new UnauthorizedAccessException("Invalid role.");
+                    throw new UnauthorizedException("Invalid role.");
             }
 
             if (!DateOnly.TryParse(request.Date.ToString(), out var dateOnly) || !TimeOnly.TryParse(request.Time.ToString(), out var timeOnly))
             {
-                throw new ArgumentException("Invalid appointment date or time format.");
+                throw new BadRequestException("Invalid appointment date or time format.");
             }
 
             if (dateOnly.ToDateTime(timeOnly) <= DateTime.Now)
             {
-                throw new ArgumentException("Appointment date and time must be in the future.");
+                throw new BadRequestException("Appointment date and time must be in the future.");
             }
 
             var bookedSegmentId = await _servicesClient.BookSlotAsync(new BookTimeSegmentRequest(appointment.DoctorId, dateOnly, timeOnly), cancellationToken);

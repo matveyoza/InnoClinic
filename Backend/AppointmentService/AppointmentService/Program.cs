@@ -53,7 +53,7 @@ builder.Services.AddValidatorsFromAssembly(typeof(AppointmentForCreationDtoValid
 
 var app = builder.Build();
 
-app.UseGlobalExceptionHandling();
+app.UseMiddleware<GlobalExceptionHandlingMiddleware>();
 
 app.UseHttpsRedirection();
 

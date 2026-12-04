@@ -1,6 +1,7 @@
-﻿using Microsoft.EntityFrameworkCore;
-using System.Net;
+﻿using System.Net;
 using System.Text.Json;
+using Service.Shared.Exceptions;
+using Microsoft.AspNetCore.Http;
 
 namespace AppointmentPresentation.Middleware
 {
@@ -29,48 +30,20 @@ namespace AppointmentPresentation.Middleware
 
         private async Task HandleExceptionAsync(HttpContext context, Exception exception)
         {
-            var (statusCode, message) = exception switch
+            var statusCode = exception switch
             {
-                ArgumentException or FormatException => (HttpStatusCode.BadRequest, exception.Message),
-
-                UnauthorizedAccessException => (HttpStatusCode.Unauthorized, "Unauthorized."),
-
-                KeyNotFoundException => (HttpStatusCode.NotFound, exception.Message),
-
-                DbUpdateConcurrencyException or DbUpdateException => (HttpStatusCode.Conflict, "A database conflict occurred while saving changes."),
-
-                OperationCanceledException when context.RequestAborted.IsCancellationRequested => ((HttpStatusCode)499, "Request was cancelled."),
-
-                _ => (HttpStatusCode.InternalServerError, "An unexpected error occurred.")
+                BadRequestException => StatusCodes.Status400BadRequest,
+                UnauthorizedException => StatusCodes.Status401Unauthorized,
+                ForbiddenException => StatusCodes.Status403Forbidden,
+                _ => StatusCodes.Status500InternalServerError
             };
 
-            if ((int)statusCode >= 500)
-            {
-                _logger.LogError(exception, "Unhandled exception occurred while processing {Method} {Path}", context.Request.Method, context.Request.Path);
-            }
-            else
-            {
-                _logger.LogWarning(exception, "Handled exception ({StatusCode}) while processing {Method} {Path}", (int)statusCode, context.Request.Method, context.Request.Path);
-            }
-
-            if (context.Response.HasStarted)
-            {
-                _logger.LogWarning("Response has already started; skipping error body write.");
-                return;
-            }
-
-            context.Response.Clear();
-            context.Response.StatusCode = (int)statusCode;
             context.Response.ContentType = "application/json";
 
-            var payload = new
-            {
-                status = (int)statusCode,
-                message,
-                traceId = context.TraceIdentifier
-            };
-
-            var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
+            var json = JsonSerializer.Serialize(new {
+                StatusCode = statusCode,
+                Message = exception.Message
+            }, new JsonSerializerOptions
             {
                 PropertyNamingPolicy = JsonNamingPolicy.CamelCase
             });

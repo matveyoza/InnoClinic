@@ -1,9 +1,8 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using InnoClinic.Shared.Constants;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Service.Contracts;
 using Service.Shared.DataTransferObjects;
-using InnoClinic.Shared.Constants;
-using Entities.Shared;
 
 namespace ServicesPresentation.Controllers
 {
@@ -23,7 +22,7 @@ namespace ServicesPresentation.Controllers
         public async Task<IActionResult> GetBookedSegmentsByDoctorId(Guid doctorId, [FromQuery] DateOnly? date, CancellationToken cancellationToken)
         {
             var segments = await _servicesService.GetDoctorBookedSegmentsAsync(doctorId, date, cancellationToken);
-            return Ok(segments);
+            return StatusCode(segments.StatusCode, segments.Value);
         }
 
         [HttpPost("time-segments")]
@@ -31,10 +30,10 @@ namespace ServicesPresentation.Controllers
         public async Task<IActionResult> BookSegment([FromBody] BookTimeSegmentDto dto, CancellationToken cancellationToken)
         {
             var result = await _servicesService.BookTimeSegmentAsync(dto, cancellationToken);
-            if (result.IsFailure)
-                return MapError(result.Error);
+            if (!result.IsSuccess)
+                return StatusCode(result.StatusCode);
 
-            return StatusCode(StatusCodes.Status201Created, result.Value);
+            return StatusCode(result.StatusCode, result.Value);
         }
 
         [HttpGet("doctor-profiles")]
@@ -42,18 +41,15 @@ namespace ServicesPresentation.Controllers
         public async Task<IActionResult> GetDoctorProfiles(CancellationToken cancellationToken)
         {
             var profiles = await _servicesService.GetAllDoctorProfilesAsync(cancellationToken);
-            return Ok(profiles);
+            return StatusCode(profiles.StatusCode, profiles.Value);
         }
 
         [HttpPost("doctor-profiles")]
-        //[Authorize(Roles = $"{AppRoles.Admin}")]
         public async Task<IActionResult> CreateDoctorProfile([FromBody] CreateDoctorProfileDto profileDto, CancellationToken cancellationToken)
         {
-            var result = await _servicesService.CreateDoctorProfileAsync(profileDto, cancellationToken);
-            if (result.IsFailure)
-                return MapError(result.Error);
+            var result = await _servicesService.CreateDoctorProfileAsync(profileDto, cancellationToken);;
 
-            return Created();
+            return StatusCode(result.StatusCode);
         }
 
         [HttpDelete("doctor-profiles/{id:guid}")]
@@ -61,10 +57,8 @@ namespace ServicesPresentation.Controllers
         public async Task<IActionResult> DeleteDoctorAsync(Guid id, CancellationToken cancellationToken)
         {
             var result = await _servicesService.DeleteDoctorAsync(id, cancellationToken);
-            if (result.IsFailure)
-                return MapError(result.Error);
 
-            return NoContent();
+            return StatusCode(result.StatusCode);
         }
 
         [Authorize(Roles = $"{AppRoles.Patient},{AppRoles.Admin}")]
@@ -72,19 +66,8 @@ namespace ServicesPresentation.Controllers
         public async Task<IActionResult> DeleteTimeSegment(Guid id, CancellationToken cancellationToken)
         {
             var result = await _servicesService.DeleteTimeSegmentAsync(id, User, cancellationToken);
-            if (result.IsFailure)
-                return MapError(result.Error);
 
-            return NoContent();
+            return StatusCode(result.StatusCode);
         }
-
-        private IActionResult MapError(Error error) => error.Code switch
-        {
-            "BadRequest" or "Validation" => BadRequest(new { message = error.Message }),
-            "Conflict" => Conflict(new { message = error.Message }),
-            "NotFound" => NotFound(new { message = error.Message }),
-            "Forbidden" => StatusCode(StatusCodes.Status403Forbidden, new { message = error.Message }),
-            _ => BadRequest(new { message = error.Message })
-        };
     }
 }

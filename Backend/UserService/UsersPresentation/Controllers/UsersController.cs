@@ -1,5 +1,4 @@
 ﻿using AutoMapper;
-using Entities.Shared;
 using InnoClinic.Shared.Constants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -30,20 +29,20 @@ namespace UsersPresentation.Controllers
 
             if (string.IsNullOrEmpty(userIdClaim) || !Guid.TryParse(userIdClaim, out var userId))
             {
-                return Unauthorized(new { message = "Invalid or missing user ID claim in token." });
+                return StatusCode(StatusCodes.Status401Unauthorized);
             }
 
             var userResult = await _userService.GetUserByIdAsync(userId, cancellationToken);
 
-            if (userResult.IsFailure)
+            if (!userResult.IsSuccess)
             {
-                return MapFailure(userResult.Error);
+                return StatusCode(userResult.StatusCode);
             }
 
             var currentUser = userResult.Value;
             currentUser.Role = User.FindAll("role").Select(c => c.Value).ToArray();
 
-            return Ok(currentUser);
+            return StatusCode(userResult.StatusCode, currentUser);
         }
 
         [HttpGet(Name = "GetUsers")]
@@ -52,12 +51,12 @@ namespace UsersPresentation.Controllers
         {
             var usersResult = await _userService.GetUsersAsync(cancellationToken);
 
-            if (usersResult.IsFailure)
+            if (!usersResult.IsSuccess)
             {
-                return MapFailure(usersResult.Error);
+                return StatusCode(usersResult.StatusCode);
             }
 
-            return Ok(usersResult.Value);
+            return StatusCode(usersResult.StatusCode, usersResult.Value);
         }
 
         [HttpGet("{id:guid}", Name = "UserById")]
@@ -66,12 +65,12 @@ namespace UsersPresentation.Controllers
         {
             var userResult = await _userService.GetUserByIdAsync(id, cancellationToken);
 
-            if (userResult.IsFailure)
+            if (!userResult.IsSuccess)
             {
-                return MapFailure(userResult.Error);
+                return StatusCode(userResult.StatusCode);
             }
 
-            return Ok(userResult.Value);
+            return StatusCode(userResult.StatusCode, userResult.Value);
         }
 
         [AllowAnonymous]
@@ -80,12 +79,7 @@ namespace UsersPresentation.Controllers
         {
             var result = await _userService.CreateUserProfileAsync(profileDto);
 
-            if (result.IsFailure)
-            {
-                return MapFailure(result.Error);
-            }
-
-            return Created();
+            return StatusCode(result.StatusCode);
         }
 
         [HttpDelete("profile/{id:guid}")]
@@ -94,18 +88,7 @@ namespace UsersPresentation.Controllers
         {
             var result = await _userService.DeleteUserAsync(id);
 
-            if (result.IsFailure)
-            {
-                return MapFailure(result.Error);
-            }
-
-            return NoContent();
+            return StatusCode(result.StatusCode);
         }
-
-        private IActionResult MapFailure(Error error) => error.Code switch
-        {
-            "User.NotFound" => NotFound(new { code = error.Code, message = error.Message }),
-            _ => BadRequest(new { code = error.Code, error = error.Message })
-        };
     }
 }

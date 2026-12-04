@@ -1,7 +1,7 @@
 ﻿using AutoMapper;
 using Entities.Models;
-using Entities.Shared;
 using Entities.Shared.Entities.Shared;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -28,7 +28,7 @@ public class UserService : IUserService
         var users = await _userManager.Users.AsNoTracking().ToListAsync(cancellationToken);
 
         var dtos = _mapper.Map<IEnumerable<UserDto>>(users);
-        return Result<IEnumerable<UserDto>>.Success(dtos);
+        return Result<IEnumerable<UserDto>>.Success(dtos, statusCode: StatusCodes.Status200OK);
     }
 
     public async Task<Result<UserDto>> GetUserByIdAsync(Guid id, CancellationToken cancellationToken = default)
@@ -37,11 +37,11 @@ public class UserService : IUserService
 
         if (user is null)
         {
-            return Result<UserDto>.Failure(new Error("User.NotFound", $"User with ID '{id}' was not found."));
+            return Result<UserDto>.Failure(statusCode: StatusCodes.Status404NotFound);
         }
 
         var userDto = _mapper.Map<UserDto>(user);
-        return Result<UserDto>.Success(userDto);
+        return Result<UserDto>.Success(userDto, statusCode: StatusCodes.Status200OK);
     }
 
     public async Task<Result> CreateUserProfileAsync(UserProfileDto profileDto)
@@ -51,11 +51,7 @@ public class UserService : IUserService
         var result = await _userManager.CreateAsync(user);
 
         if (!result.Succeeded)
-        {
-            var errors = string.Join(", ", result.Errors.Select(e => $"{e.Code}: {e.Description}"));
-            _logger.LogError("Failed profile creation for ID {UserId}. Errors: {Errors}", user.Id, errors);
-            return Result.Failure(new Error("User.ProfileCreationFailed", errors));
-        }
+            return Result.Failure(statusCode: StatusCodes.Status400BadRequest);
 
         if (!string.IsNullOrWhiteSpace(profileDto.Role))
         {
@@ -63,10 +59,12 @@ public class UserService : IUserService
             if (!roleResult.Succeeded)
             {
                 _logger.LogWarning("Profile created, but failed to add role {Role} in UserService.", profileDto.Role);
+                await _userManager.DeleteAsync(user);
+                return Result.Failure(statusCode: StatusCodes.Status500InternalServerError);
             }
         }
 
-        return Result.Success();
+        return Result.Success(statusCode: StatusCodes.Status201Created);
     }
 
     public async Task<Result> DeleteUserAsync(Guid id)
@@ -75,18 +73,14 @@ public class UserService : IUserService
 
         if (user is null)
         {
-            return Result.Failure(new Error("User.NotFound", $"User with ID '{id}' was not found."));
+            return Result.Failure(statusCode: StatusCodes.Status404NotFound);
         }
 
         var result = await _userManager.DeleteAsync(user);
 
         if (!result.Succeeded)
-        {
-            var errors = string.Join(", ", result.Errors.Select(e => $"{e.Code}: {e.Description}"));
-            _logger.LogError("Failed to delete user with ID {UserId}. Errors: {Errors}", id, errors);
-            return Result.Failure(new Error("User.DeletionFailed", errors));
-        }
+            return Result.Failure(statusCode: StatusCodes.Status400BadRequest);
 
-        return Result.Success();
+        return Result.Success(statusCode: StatusCodes.Status204NoContent);
     }
 }

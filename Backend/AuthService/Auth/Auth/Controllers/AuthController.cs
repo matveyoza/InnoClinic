@@ -5,74 +5,77 @@ using Microsoft.AspNetCore.Mvc;
 using Service.Contracts;
 using Service.Shared.DataTransferObjects;
 
-namespace Auth.Controllers;
-
-[ApiController]
-[Route("api/auth")]
-public class AuthController : ControllerBase
+namespace Auth.Controllers
 {
-    private readonly IAuthService _authService;
-    private readonly UserManager<User> _userManager;
-
-    public AuthController(IAuthService authService, UserManager<User> userManager)
+    [ApiController]
+    [Route("api/auth")]
+    public class AuthController : ControllerBase
     {
-        _authService = authService;
-        _userManager = userManager;
-    }
+        private readonly IAuthService _authService;
+        private readonly UserManager<User> _userManager;
 
-    [HttpPost("register")]
-    public async Task<IActionResult> RegisterUserAsync([FromBody] UserForRegistrationDto registerDto)
-    {
-        var result = await _authService.RegisterUserAsync(registerDto);
-
-        if (!result)
+        public AuthController(IAuthService authService, UserManager<User> userManager)
         {
-            return BadRequest(new { error = "User registration failed." });
+            _authService = authService;
+            _userManager = userManager;
         }
 
-        return Created();
-    }
-
-    [HttpPost("login")]
-    public async Task<IActionResult> Login([FromBody] UserForAuthenticationDto userDto)
-    {
-        var user = await _authService.AuthenticateUserAsync(userDto);
-        if (user is null)
-            return Unauthorized(new { message = "Invalid credentials" });
-
-        var jwtTokenDto = await _authService.CreateTokenAsync(user);
-        if (string.IsNullOrEmpty(jwtTokenDto?.AccessToken))
+        [HttpPost("register")]
+        public async Task<IActionResult> RegisterUserAsync([FromBody] UserForRegistrationDto registerDto)
         {
-            return BadRequest(new { message = "Token generation failed" });
+            var result = await _authService.RegisterUserAsync(registerDto);
+
+            if (!result.IsSuccess)
+            {
+                return StatusCode(result.StatusCode, result.ErrorMessage);
+            }
+
+            return StatusCode(result.StatusCode);
         }
 
-        Response.Cookies.Append("AuthToken", jwtTokenDto.AccessToken, new CookieOptions
+        [HttpPost("login")]
+        public async Task<IActionResult> Login([FromBody] UserForAuthenticationDto userDto)
         {
-            HttpOnly = true,
-            Secure = true,
-            SameSite = SameSiteMode.None,
-            Path = "/",
-            Expires = DateTimeOffset.UtcNow.AddHours(24)
-        });
+            var authResult = await _authService.AuthenticateUserAsync(userDto);
+            if (!authResult.IsSuccess)
+                return StatusCode(authResult.StatusCode, authResult.ErrorMessage);
 
-        var roles = await _userManager.GetRolesAsync(user);
-        var primaryRole = roles.FirstOrDefault() ?? "Patient";
+            var user = authResult.Value;
 
-        return Ok(new
+            var tokenResult = await _authService.CreateTokenAsync(user);
+            if (!tokenResult.IsSuccess)
+                return StatusCode(tokenResult.StatusCode, tokenResult.ErrorMessage);
+
+            var tokenDto = tokenResult.Value;
+
+            Response.Cookies.Append("AuthToken", tokenDto.AccessToken, new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = SameSiteMode.None,
+                Path = "/",
+                Expires = DateTimeOffset.UtcNow.AddHours(24)
+            });
+
+            var roles = await _userManager.GetRolesAsync(user);
+            var primaryRole = roles.FirstOrDefault();
+
+            return StatusCode(tokenResult.StatusCode, new
+            {
+                id = user.Id,
+                userName = user.UserName ?? user.Email,
+                email = user.Email,
+                role = primaryRole,
+                token = tokenDto.AccessToken
+            });
+        }
+
+        [HttpGet("logout")]
+        [Authorize]
+        public IActionResult Logout()
         {
-            id = user.Id,
-            userName = user.UserName ?? user.Email,
-            email = user.Email,
-            role = primaryRole,
-            token = jwtTokenDto.AccessToken
-        });
-    }
-
-    [HttpGet("logout")]
-    [Authorize]
-    public IActionResult Logout()
-    {
-        Response.Cookies.Delete("AuthToken");
-        return Ok();
+            Response.Cookies.Delete("AuthToken");
+            return Ok();
+        }
     }
 }

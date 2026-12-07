@@ -8,6 +8,7 @@ using Service.Contracts;
 using Service.Handlers;
 using Service.Mapping;
 using Service.Validators;
+using AppointmentPresentation.Middleware;
 
 Env.Load();
 
@@ -51,6 +52,8 @@ builder.Services.AddFluentValidationAutoValidation();
 builder.Services.AddValidatorsFromAssembly(typeof(AppointmentForCreationDtoValidator).Assembly);
 
 var app = builder.Build();
+
+app.UseMiddleware<GlobalExceptionHandlingMiddleware>();
 
 app.UseHttpsRedirection();
 

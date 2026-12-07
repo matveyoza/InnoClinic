@@ -1,7 +1,3 @@
-using Entities.Contracts;
-using Repository;
-using Service;
-using Service.Contracts;
 using DotNetEnv;
 using ServicesPresentation.Extensions;
 using Service.Constants;

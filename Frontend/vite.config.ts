@@ -16,23 +16,8 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       strictPort: true,
       proxy: {
-        '/api/auth': {
-          target: env.VITE_AUTH_SERVICE_URL,
-          changeOrigin: true,
-          secure: false,
-        },
-        '/api/users': {
-          target: env.VITE_USER_SERVICE_URL,
-          changeOrigin: true,
-          secure: false,
-        },
-        '/api/appointments': {
-          target: env.VITE_APPOINTMENT_SERVICE_URL,
-          changeOrigin: true,
-          secure: false,
-        },
-        '/api/services': {
-          target: env.VITE_SERVICE_SERVICE_URL,
+        '/api': {
+          target: env.VITE_API_GATEWAY_URL || 'https://localhost:7174',
           changeOrigin: true,
           secure: false,
         },

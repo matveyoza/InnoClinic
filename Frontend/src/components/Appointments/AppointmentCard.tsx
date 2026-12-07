@@ -16,6 +16,7 @@ import guestAvatar from "../../assets/hero.png";
 
 interface AppointmentCardProps {
     appointment: Appointment;
+    onDelete?: (appointmentId: string) => Promise<void>;
 }
 
 const STATUS_STYLES: Record<AppointmentStatus, string> = {
@@ -25,18 +26,25 @@ const STATUS_STYLES: Record<AppointmentStatus, string> = {
 };
 
 const isPastAppointment = (dateStr: string, timeStr: string): boolean => {
-    if (!dateStr) return false;
+    if (!dateStr)
+        return false;
+    
     const normalizedTime = timeStr
         ? (timeStr.length === 5 ? `${timeStr}:00` : timeStr)
         : "23:59:59";
+
     const appointmentDateTime = new Date(`${dateStr}T${normalizedTime}`);
-    if (Number.isNaN(appointmentDateTime.getTime())) return false;
+    
+    if (Number.isNaN(appointmentDateTime.getTime()))
+        return false;
+
     return appointmentDateTime < new Date();
 };
 
-export const AppointmentCard = ({ appointment }: AppointmentCardProps) => {
+export const AppointmentCard = ({ appointment, onDelete }: AppointmentCardProps) => {
     const user = useUserStore((state) => state.user);
     const [selectedDoc, setSelectedDoc] = useState<AppointmentDocument | null>(null);
+    const [isDeleting, setIsDeleting] = useState(false);
 
     const isUpcoming =
         appointment.status === AppointmentStatus.Upcoming ||
@@ -50,6 +58,7 @@ export const AppointmentCard = ({ appointment }: AppointmentCardProps) => {
 
     const isDoctor = user?.roles?.includes('Doctor') ?? false;
     const isAdmin = user?.roles?.includes('Admin') ?? false;
+    const canDelete = !isDoctor && !isAdmin && Boolean(onDelete);
 
     const StatusBadge = STATUS_STYLES[effectiveStatus] ?? 'bg-slate-50 text-slate-700 border-slate-200';
 
@@ -61,6 +70,16 @@ export const AppointmentCard = ({ appointment }: AppointmentCardProps) => {
         ? appointment.patientAvatarUrl 
         : appointment.doctorAvatarUrl
         ?? guestAvatar;
+
+    const handleDeleteClick = async () => {
+        if (!onDelete || isDeleting) return;
+        setIsDeleting(true);
+        try {
+            await onDelete(appointment.id);
+        } catch {
+            setIsDeleting(false);
+        }
+    };
 
     return (
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-all p-5 grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-4">
@@ -118,26 +137,41 @@ export const AppointmentCard = ({ appointment }: AppointmentCardProps) => {
                 </div>
             </div>
 
-            <div className="flex flex-col md:items-end md:justify-self-end gap-2 w-full md:w-auto">
-                <span className={`text-xs px-2.5 py-1 rounded-full border font-semibold w-fit ${StatusBadge}`}>
-                    {effectiveStatus}
-                </span>
+            <div className="flex items-center justify-between md:justify-end md:justify-self-end gap-3 w-full md:w-auto">
+                <div className="flex flex-col md:items-end gap-2 md:mr-3">
+                    <span className={`text-xs px-2.5 py-1 rounded-full border font-semibold w-fit ${StatusBadge}`}>
+                        {effectiveStatus}
+                    </span>
 
-                {appointment.documents && appointment.documents.length > 0 && (
-                    <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                        <span className="text-xs text-slate-400 mr-1">Docs:</span>
-                        {appointment.documents.map((doc) => (
-                            <button
-                                key={doc.id}
-                                type="button"
-                                onClick={() => setSelectedDoc(doc)}
-                                className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/60 px-2.5 py-1 rounded-lg cursor-pointer transition-colors"
-                            >
-                                <FaFileAlt className="w-3 h-3 text-emerald-600" />
-                                <span>{doc.name}</span>
-                            </button>
-                        ))}
-                    </div>
+                    {appointment.documents && appointment.documents.length > 0 && (
+                        <div className="flex items-center gap-1.5 mt-1 flex-wrap md:pr-2">
+                            <span className="text-xs text-slate-400 mr-1">Docs:</span>
+                            {appointment.documents.map((doc) => (
+                                <button
+                                    key={doc.id}
+                                    type="button"
+                                    onClick={() => setSelectedDoc(doc)}
+                                    className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/60 px-2.5 py-1 rounded-lg cursor-pointer transition-colors"
+                                >
+                                    <FaFileAlt className="w-3 h-3 text-emerald-600" />
+                                    <span>{doc.name}</span>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
+                {canDelete && (
+                    <button
+                        type="button"
+                        onClick={handleDeleteClick}
+                        disabled={isDeleting}
+                        title="Delete appointment"
+                        aria-label="Delete appointment"
+                        className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+                    >
+                        <FaTimes className="w-4 h-4" />
+                    </button>
                 )}
             </div>
 

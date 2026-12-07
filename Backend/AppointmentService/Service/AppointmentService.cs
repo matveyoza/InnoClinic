@@ -80,5 +80,31 @@ namespace Service
                 throw;
             }
         }
+
+        public async Task DeleteAppointmentAsync(Guid appointmentId, Guid currentUserId, string role, CancellationToken cancellationToken = default)
+        {
+            var appointment = await _repository.GetByIdAsync(appointmentId, cancellationToken);
+            if (appointment is null)
+                throw new NotFoundException($"Appointment with id '{appointmentId}' was not found.");
+
+            switch (role)
+            {
+                case AppRoles.Patient:
+                    if (appointment.PatientId != currentUserId)
+                        throw new ForbiddenException("You can only delete your own appointments.");
+                    break;
+
+                case AppRoles.Admin:
+                    break;
+
+                case AppRoles.Doctor:
+                    throw new ForbiddenException("Doctors are not allowed to delete appointments.");
+
+                default:
+                    throw new UnauthorizedException("Invalid role.");
+            }
+
+            await _repository.DeleteAppointmentAsync(appointment, cancellationToken);
+        }
     }
 }

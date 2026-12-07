@@ -8,5 +8,7 @@ namespace Service.Contracts
 
         Task<AppointmentDto> CreateAppointmentAsync(Guid currentUserId, string role, string currentUserName, AppointmentForCreationDto request,
             CancellationToken cancellationToken);
+
+        Task DeleteAppointmentAsync(Guid appointmentId, Guid currentUserId, string role, CancellationToken cancellationToken = default);
     }
 }

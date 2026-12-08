@@ -5,9 +5,15 @@ interface AppointmentsListProps {
   appointments: Appointment[];
   isLoading: boolean;
   emptyMessage: string;
+  onDeleteAppointment?: (appointmentId: string) => Promise<void>;
 }
 
-export const AppointmentsList = ({appointments, isLoading, emptyMessage}: AppointmentsListProps) => {
+export const AppointmentsList = ({
+  appointments,
+  isLoading,
+  emptyMessage,
+  onDeleteAppointment,
+}: AppointmentsListProps) => {
   if (isLoading) {
     return (
       <div className="py-12 text-center text-slate-400 font-medium animate-pulse">
@@ -27,7 +33,11 @@ export const AppointmentsList = ({appointments, isLoading, emptyMessage}: Appoin
   return (
     <div className="space-y-4">
       {appointments.map((appointment) => (
-        <AppointmentCard key={appointment.id} appointment={appointment} />
+        <AppointmentCard
+          key={appointment.id}
+          appointment={appointment}
+          onDelete={onDeleteAppointment}
+        />
       ))}
     </div>
   );

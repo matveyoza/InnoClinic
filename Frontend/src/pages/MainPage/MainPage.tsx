@@ -72,6 +72,28 @@ export const MainPage = () => {
     }
   };
 
+  const handleDeleteAppointment = async (appointmentId: string) => {
+    setActionError(null);
+    try {
+      await appointmentApi.delete(`/${appointmentId}`);
+      toast.success('Appointment deleted successfully');
+      revalidator.revalidate();
+    } catch (error: unknown) {
+      const axiosError = axios.isAxiosError<{ message?: string }>(error)
+        ? (error as AxiosError<{ message?: string }>)
+        : null;
+
+      console.error('Failed to delete appointment:', axiosError?.response?.data ?? error);
+
+      const message =
+        axiosError?.response?.data?.message || 'Failed to delete appointment.';
+      setActionError(message);
+      toast.error(message);
+
+      throw error;
+    }
+  };
+
   const pageTitle = isAdmin
     ? 'Administration Dashboard'
     : isDoctor
@@ -112,6 +134,7 @@ export const MainPage = () => {
                 ? 'No consultations scheduled for your patients.'
                 : 'No appointments scheduled.'
             }
+            onDeleteAppointment={handleDeleteAppointment}
           />
         </div>
       </div>

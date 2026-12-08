@@ -47,4 +47,12 @@ public class AppointmentsController : ControllerBase
             return BadRequest(new { message = ex.Message });
         }
     }
+
+    [HttpDelete("{id:guid}")]
+    [Authorize(Roles = $"{AppRoles.Patient},{AppRoles.Admin}")]
+    public async Task<IActionResult> DeleteAppointment(Guid id, CancellationToken cancellationToken)
+    {
+        await _appointmentService.DeleteAppointmentAsync(id, User.GetUserId(), User.GetRole(), cancellationToken);
+        return NoContent();
+    }
 }

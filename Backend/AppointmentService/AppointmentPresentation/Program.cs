@@ -10,7 +10,10 @@ using Service.Mapping;
 using Service.Validators;
 using AppointmentPresentation.Middleware;
 
-Env.Load();
+if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("APPOINTMENT_DB_CONNECTION")))
+{
+    Env.Load();
+}
 
 var builder = WebApplication.CreateBuilder(args);
 

@@ -4,7 +4,10 @@ using Service.Constants;
 
 var builder = WebApplication.CreateBuilder(args);
 
-Env.Load();
+if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("USER_DB_CONNECTION")))
+{
+    Env.Load();
+}
 
 builder.Services.ConfigureIdentity();
 

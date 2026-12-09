@@ -2,6 +2,6 @@
 {
     public static class AppConstants
     {
-        public const string CorsPolicy = "CorsPolicy";
+        public const string CorsPolicy = "GrpcWebCors";
     }
 }

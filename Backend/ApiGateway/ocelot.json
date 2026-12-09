@@ -59,6 +59,18 @@
         "AuthenticationProviderKey": "Bearer",
         "AllowedScopes": []
       }
+    },
+    {
+      "DownstreamPathTemplate": "/appointments.v1.AppointmentsGrpc/{everything}",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [
+        {
+          "Host": "appointments",
+          "Port": 8080
+        }
+      ],
+      "UpstreamPathTemplate": "/appointments.v1.AppointmentsGrpc/{everything}",
+      "UpstreamHttpMethod": [ "POST", "OPTIONS" ]
     }
   ],
   "GlobalConfiguration": {

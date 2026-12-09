@@ -6,6 +6,7 @@ interface AppointmentsListProps {
   isLoading: boolean;
   emptyMessage: string;
   onDeleteAppointment?: (appointmentId: string) => Promise<void>;
+  onEditAppointment?: (appointment: Appointment) => void;
 }
 
 export const AppointmentsList = ({
@@ -13,6 +14,7 @@ export const AppointmentsList = ({
   isLoading,
   emptyMessage,
   onDeleteAppointment,
+  onEditAppointment,
 }: AppointmentsListProps) => {
   if (isLoading) {
     return (
@@ -37,6 +39,7 @@ export const AppointmentsList = ({
           key={appointment.id}
           appointment={appointment}
           onDelete={onDeleteAppointment}
+          onEdit={onEditAppointment}
         />
       ))}
     </div>

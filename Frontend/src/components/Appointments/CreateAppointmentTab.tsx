@@ -70,7 +70,8 @@ const createAppointmentSchema = z
   .refine(
     (data) => {
       if (!data.date || !data.time) return true;
-      const selectedDateTime = new Date(`${data.date}T${data.time}:00`);
+      const normalized = data.time.length === 5 ? `${data.time}:00` : data.time;
+      const selectedDateTime = new Date(`${data.date}T${normalized}`);
       return selectedDateTime > new Date();
     },
     {
@@ -85,12 +86,19 @@ interface CreateAppointmentTabProps {
   isOpen: boolean;
   onClose: () => void;
   onSave: (appointment: Omit<Appointment, "id">) => Promise<void>;
+  editingAppointment?: Appointment | null;
+  onRebook?: (
+    oldAppointmentId: string,
+    appointment: Omit<Appointment, "id">
+  ) => Promise<void>;
 }
 
 export const CreateAppointmentTab = ({
   isOpen,
   onClose,
   onSave,
+  editingAppointment = null,
+  onRebook,
 }: CreateAppointmentTabProps) => {
   const user = useUserStore((state) => state.user);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -103,6 +111,8 @@ export const CreateAppointmentTab = ({
   const [isTimeModalOpen, setIsTimeModalOpen] = useState(false);
   const [bookedSegments, setBookedSegments] = useState<BookedTimeSegmentDto[]>([]);
   const [isLoadingSlots, setIsLoadingSlots] = useState(false);
+
+  const isRebookMode = Boolean(editingAppointment);
 
   const {
     register,
@@ -125,6 +135,40 @@ export const CreateAppointmentTab = ({
       documents: [],
     },
   });
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    if (editingAppointment) {
+      const normalizedTime = editingAppointment.time
+        ? editingAppointment.time.slice(0, 5)
+        : "";
+
+      reset({
+        doctorId: editingAppointment.doctorId,
+        doctorName: editingAppointment.doctorName,
+        doctorSpecialty: editingAppointment.doctorSpecialty ?? "",
+        doctorAvatarUrl: editingAppointment.doctorAvatarUrl ?? "",
+        date: editingAppointment.date,
+        time: normalizedTime,
+        room: editingAppointment.room ? Number(editingAppointment.room) : null,
+        status: AppointmentStatus.Upcoming,
+        documents: editingAppointment.documents ?? [],
+      });
+    } else {
+      reset({
+        doctorId: "",
+        doctorName: "",
+        doctorSpecialty: "",
+        doctorAvatarUrl: "",
+        date: "",
+        time: "",
+        room: null,
+        status: AppointmentStatus.Upcoming,
+        documents: [],
+      });
+    }
+  }, [isOpen, editingAppointment, reset]);
 
   const documents = watch("documents");
   const selectedDoctorId = watch("doctorId");
@@ -299,31 +343,55 @@ export const CreateAppointmentTab = ({
       return;
     }
 
+    const payload: Omit<Appointment, "id"> = {
+      patientId: editingAppointment?.patientId || user.id,
+      patientName: editingAppointment?.patientName || user.userName,
+      patientAvatarUrl:
+        editingAppointment?.patientAvatarUrl ?? user?.avatarUrl ?? null,
+      doctorId: data.doctorId,
+      doctorName: data.doctorName,
+      doctorSpecialty: data.doctorSpecialty,
+      doctorAvatarUrl: data.doctorAvatarUrl || null,
+      date: data.date,
+      time: data.time,
+      room: data.room,
+      status: data.status,
+      documents: data.documents.length > 0 ? data.documents : undefined,
+    };
+
     try {
-      await onSave({
-        patientId: user.id,
-        patientName: user.userName,
-        patientAvatarUrl: user?.avatarUrl ?? null,
-        doctorId: data.doctorId,
-        doctorName: data.doctorName,
-        doctorSpecialty: data.doctorSpecialty,
-        doctorAvatarUrl: data.doctorAvatarUrl || null,
-        date: data.date,
-        time: data.time,
-        room: data.room,
-        status: data.status,
-        documents: data.documents.length > 0 ? data.documents : undefined,
-      });
+      if (editingAppointment && onRebook) {
+        const oldTime = editingAppointment.time?.slice(0, 5) ?? "";
+        if (
+          editingAppointment.doctorId === data.doctorId &&
+          editingAppointment.date === data.date &&
+          oldTime === data.time
+        ) {
+          toast.error("Please select a new doctor, date, or time slot to re-book.");
+          return;
+        }
+
+        await onRebook(editingAppointment.id, payload);
+      } else {
+        await onSave(payload);
+      }
 
       reset();
       onClose();
     } catch (error: any) {
-      if (error?.response?.status === 409) {
+      const isConflict =
+        error?.response?.status === 409 ||
+        error?.code === "FAILED_PRECONDITION" ||
+        error?.code === "ALREADY_EXISTS";
+
+      if (isConflict) {
         toast.error("This time slot was just booked. Please choose another time.");
         setValue("time", "");
       } else {
         const message =
-          error?.response?.data?.message || "Failed to save appointment.";
+          error?.response?.data?.message ||
+          error?.message ||
+          "Failed to save appointment.";
         toast.error(message);
       }
     }
@@ -348,9 +416,13 @@ export const CreateAppointmentTab = ({
       <aside className="relative w-full max-w-lg max-h-[90vh] bg-white rounded-2xl shadow-2xl flex flex-col z-10 overflow-hidden">
         <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
           <div>
-            <h2 className="text-xl font-bold text-slate-800">New Appointment</h2>
+            <h2 className="text-xl font-bold text-slate-800">
+              {isRebookMode ? "Re-book Appointment" : "New Appointment"}
+            </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Fill in appointment and clinical details
+              {isRebookMode
+                ? "Select a different doctor, date, or time slot"
+                : "Fill in appointment and clinical details"}
             </p>
           </div>
           <button
@@ -609,7 +681,11 @@ export const CreateAppointmentTab = ({
               disabled={isSubmitting}
               className="px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-lg shadow-sm transition-colors cursor-pointer"
             >
-              {isSubmitting ? "Saving..." : "Save Appointment"}
+              {isSubmitting
+                ? "Saving..."
+                : isRebookMode
+                  ? "Re-book Appointment"
+                  : "Save Appointment"}
             </button>
           </div>
         </form>
@@ -664,7 +740,7 @@ export const CreateAppointmentTab = ({
                                 : "bg-white text-slate-700 border-slate-200 hover:border-emerald-500 hover:text-emerald-700 cursor-pointer"
                           }`}
                         >
-                          {slot.start} – {slot.end}
+                          {slot.start} - {slot.end}
                         </button>
                       );
                     })}

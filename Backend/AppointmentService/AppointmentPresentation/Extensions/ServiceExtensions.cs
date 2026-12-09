@@ -26,7 +26,11 @@ namespace AppointmentPresentation.Extensions
         }
         public static void ConfigureSqlContext(this IServiceCollection services)
         {
-            var connectionString = Environment.GetEnvironmentVariable("USER_DB_CONNECTION");
+            var connectionString = Environment.GetEnvironmentVariable("APPOINTMENT_DB_CONNECTION");
+            if (string.IsNullOrWhiteSpace(connectionString))
+            {
+                throw new InvalidOperationException("APPOINTMENT_DB_CONNECTION is null or empty at startup/DI registration.");
+            }
             services.AddDbContext<AppointmentDbContext>(opts =>
                 opts.UseSqlServer(connectionString));
         }

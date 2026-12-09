@@ -1,6 +1,6 @@
 <Solution>
   <Project Path="../InnoClinic.Shared/InnoClinic.Shared.csproj" />
-  <Project Path="AppointmentService/AppointmentPresentation.csproj" />
+  <Project Path="AppointmentPresentation/AppointmentPresentation.csproj" />
   <Project Path="Entities/Entities.csproj" />
   <Project Path="Repository/Repository.csproj" />
   <Project Path="Service/Service.csproj" />

@@ -11,7 +11,10 @@ using Service.Mapping;
 
 var builder = WebApplication.CreateBuilder(args);
 
-Env.Load(Path.Combine(Directory.GetCurrentDirectory(), ".env"));
+if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("AUTH_DB_CONNECTION")))
+{
+    Env.Load();
+}
 
 builder.Services.ConfigureSqlContext();
 

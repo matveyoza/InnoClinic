@@ -50,27 +50,6 @@ namespace ServicesPresentation.Controllers
             return StatusCode(profiles.StatusCode, profiles.Value);
         }
 
-        [HttpPost("doctor-profiles")]
-        public async Task<IActionResult> CreateDoctorProfile([FromBody] CreateDoctorProfileDto profileDto, CancellationToken cancellationToken)
-        {
-            var result = await _servicesService.CreateDoctorProfileAsync(profileDto, cancellationToken);
-            if (!result.IsSuccess)
-                return StatusCode(result.StatusCode, result.ErrorMessage);
-
-            return StatusCode(result.StatusCode);
-        }
-
-        [HttpDelete("doctor-profiles/{id:guid}")]
-        [Authorize(Roles = $"{AppRoles.Admin}")]
-        public async Task<IActionResult> DeleteDoctorAsync(Guid id, CancellationToken cancellationToken)
-        {
-            var result = await _servicesService.DeleteDoctorAsync(id, cancellationToken);
-            if (!result.IsSuccess)
-                return StatusCode(result.StatusCode, result.ErrorMessage);
-
-            return StatusCode(result.StatusCode);
-        }
-
         [Authorize(Roles = $"{AppRoles.Patient},{AppRoles.Admin}")]
         [HttpDelete("time-segments/{id:guid}")]
         public async Task<IActionResult> DeleteTimeSegment(Guid id, CancellationToken cancellationToken)

@@ -5,7 +5,7 @@ option csharp_namespace = "AppointmentPresentation.Grpc";
 package appointments.v1;
 
 service AppointmentsGrpc {
-  rpc RebookAppointment (RebookAppointmentRequest)
+  rpc RebookAppointmentAsync (RebookAppointmentRequest)
     returns (RebookAppointmentResponse);
 }
 

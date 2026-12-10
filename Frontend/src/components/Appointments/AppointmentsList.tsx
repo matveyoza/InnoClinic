@@ -9,13 +9,7 @@ interface AppointmentsListProps {
   onEditAppointment?: (appointment: Appointment) => void;
 }
 
-export const AppointmentsList = ({
-  appointments,
-  isLoading,
-  emptyMessage,
-  onDeleteAppointment,
-  onEditAppointment,
-}: AppointmentsListProps) => {
+export const AppointmentsList = ({appointments, isLoading, emptyMessage, onDeleteAppointment, onEditAppointment,}: AppointmentsListProps) => {
   if (isLoading) {
     return (
       <div className="py-12 text-center text-slate-400 font-medium animate-pulse">

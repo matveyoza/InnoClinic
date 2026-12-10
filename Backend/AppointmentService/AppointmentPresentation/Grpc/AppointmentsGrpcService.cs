@@ -18,7 +18,7 @@ public class AppointmentsGrpcService : AppointmentsGrpc.AppointmentsGrpcBase
         _appointmentService = appointmentService;
     }
 
-    public override async Task<RebookAppointmentResponse> RebookAppointment(RebookAppointmentRequest request, ServerCallContext context)
+    public override async Task<RebookAppointmentResponse> RebookAppointmentAsync(RebookAppointmentRequest request, ServerCallContext context)
     {
         var httpContext = context.GetHttpContext();
         var cancellationToken = context.CancellationToken;
@@ -35,7 +35,8 @@ public class AppointmentsGrpcService : AppointmentsGrpc.AppointmentsGrpcBase
         if (!TimeOnly.TryParse(request.Time, CultureInfo.InvariantCulture, DateTimeStyles.None, out var timeOnly))
             throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid time format."));
 
-        _ = Guid.TryParse(request.PatientId, out var parsedPatientId);
+        if (!Guid.TryParse(request.PatientId, out var parsedPatientId))
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid Patient Id."));
 
         var dto = new AppointmentForCreationDto
         {

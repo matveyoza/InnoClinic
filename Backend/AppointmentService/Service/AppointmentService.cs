@@ -53,13 +53,10 @@ namespace Service
                     throw new UnauthorizedException("Invalid role.");
             }
 
-            if (!DateOnly.TryParse(request.Date.ToString(), out var dateOnly) || !TimeOnly.TryParse(request.Time.ToString(), out var timeOnly))
-                throw new BadRequestException("Invalid appointment date or time format.");
-
-            if (dateOnly.ToDateTime(timeOnly) <= DateTime.Now)
+            if (request.Date.ToDateTime(request.Time) <= DateTime.Now)
                 throw new BadRequestException("Appointment date and time must be in the future.");
 
-            var bookedSegmentId = await _servicesClient.BookSlotAsync(new BookTimeSegmentRequest(appointment.DoctorId, dateOnly, timeOnly), cancellationToken);
+            var bookedSegmentId = await _servicesClient.BookSlotAsync(new BookTimeSegmentRequest(appointment.DoctorId, request.Date, request.Time), cancellationToken);
 
             try
             {
@@ -103,14 +100,21 @@ namespace Service
 
             if (appointment.TimeSegmentId.HasValue && appointment.TimeSegmentId.Value != Guid.Empty)
             {
-                await _servicesClient.DeleteSlotAsync(appointment.TimeSegmentId.Value, cancellationToken);
+                try
+                {
+                    await _servicesClient.DeleteSlotAsync(appointment.TimeSegmentId.Value, cancellationToken);
+                }
+                catch
+                {
+                    throw;
+                }
             }
 
             await _repository.DeleteAppointmentAsync(appointment, cancellationToken);
         }
 
         public async Task<AppointmentDto> RebookAppointmentAsync(Guid oldAppointmentId, Guid currentUserId, string role, string currentUserName, AppointmentForCreationDto newAppointmentRequest,
-    CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default)
         {
             var existingAppointment = await _repository.GetByIdAsync(oldAppointmentId, cancellationToken);
             if (existingAppointment is null)
@@ -133,10 +137,7 @@ namespace Service
                     throw new UnauthorizedException("Invalid role.");
             }
 
-            if (!DateOnly.TryParse(newAppointmentRequest.Date.ToString(), out var dateOnly) || !TimeOnly.TryParse(newAppointmentRequest.Time.ToString(), out var timeOnly))
-                throw new BadRequestException("Invalid appointment date or time format.");
-
-            if (dateOnly.ToDateTime(timeOnly) <= DateTime.Now)
+            if (newAppointmentRequest.Date.ToDateTime(newAppointmentRequest.Time) <= DateTime.Now)
                 throw new BadRequestException("Appointment date and time must be in the future.");
 
             var newAppointment = _mapper.Map<Appointment>(newAppointmentRequest);
@@ -152,7 +153,7 @@ namespace Service
                 newAppointment.PatientName = !string.IsNullOrWhiteSpace(newAppointmentRequest.PatientName) ? newAppointmentRequest.PatientName : existingAppointment.PatientName;
             }
 
-            var bookedSegmentId = await _servicesClient.BookSlotAsync(new BookTimeSegmentRequest(newAppointment.DoctorId, dateOnly, timeOnly), cancellationToken);
+            var bookedSegmentId = await _servicesClient.BookSlotAsync(new BookTimeSegmentRequest(newAppointment.DoctorId, newAppointmentRequest.Date, newAppointmentRequest.Time), cancellationToken);
 
             try
             {

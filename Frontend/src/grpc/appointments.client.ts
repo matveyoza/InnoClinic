@@ -14,9 +14,9 @@ import type { RpcOptions } from "@protobuf-ts/runtime-rpc";
  */
 export interface IAppointmentsGrpcClient {
     /**
-     * @generated from protobuf rpc: RebookAppointment
+     * @generated from protobuf rpc: RebookAppointmentAsync
      */
-    rebookAppointment(input: RebookAppointmentRequest, options?: RpcOptions): UnaryCall<RebookAppointmentRequest, RebookAppointmentResponse>;
+    rebookAppointmentAsync(input: RebookAppointmentRequest, options?: RpcOptions): UnaryCall<RebookAppointmentRequest, RebookAppointmentResponse>;
 }
 /**
  * @generated from protobuf service appointments.v1.AppointmentsGrpc
@@ -28,9 +28,9 @@ export class AppointmentsGrpcClient implements IAppointmentsGrpcClient, ServiceI
     constructor(private readonly _transport: RpcTransport) {
     }
     /**
-     * @generated from protobuf rpc: RebookAppointment
+     * @generated from protobuf rpc: RebookAppointmentAsync
      */
-    rebookAppointment(input: RebookAppointmentRequest, options?: RpcOptions): UnaryCall<RebookAppointmentRequest, RebookAppointmentResponse> {
+    rebookAppointmentAsync(input: RebookAppointmentRequest, options?: RpcOptions): UnaryCall<RebookAppointmentRequest, RebookAppointmentResponse> {
         const method = this.methods[0], opt = this._transport.mergeOptions(options);
         return stackIntercept<RebookAppointmentRequest, RebookAppointmentResponse>("unary", this._transport, method, opt, input);
     }

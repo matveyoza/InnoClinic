@@ -331,5 +331,5 @@ export const RebookAppointmentResponse = new RebookAppointmentResponse$Type();
  * @generated ServiceType for protobuf service appointments.v1.AppointmentsGrpc
  */
 export const AppointmentsGrpc = new ServiceType("appointments.v1.AppointmentsGrpc", [
-    { name: "RebookAppointment", options: {}, I: RebookAppointmentRequest, O: RebookAppointmentResponse }
+    { name: "RebookAppointmentAsync", options: {}, I: RebookAppointmentRequest, O: RebookAppointmentResponse }
 ]);

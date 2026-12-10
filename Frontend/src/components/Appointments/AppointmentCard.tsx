@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { z } from "zod";
 import { 
     FaMapMarkerAlt, 
     FaCalendarAlt, 
@@ -27,21 +28,31 @@ const DEFAULT_STATUS_STYLES: Record<string, string> = {
     cancelled: "bg-slate-100 text-slate-500 border-slate-200",
 };
 
+const appointmentDateTimeSchema = z.object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    time: z.string().regex(/^\d{2}:\d{2}(?::\d{2})?$/).optional(),
+});
+
 const isPastAppointment = (dateStr: string, timeStr: string): boolean => {
-    if (!dateStr) return false;
+    const parsed = appointmentDateTimeSchema.safeParse({
+        date: dateStr,
+        time: timeStr || undefined,
+    });
+    if (!parsed.success) {
+        return false;
+    }
 
-    const normalizedTime = timeStr
-        ? (timeStr.length === 5 ? `${timeStr}:00` : timeStr)
-        : "23:59:59";
-
-    const appointmentDateTime = new Date(`${dateStr}T${normalizedTime}`);
-    if (Number.isNaN(appointmentDateTime.getTime())) return false;
+    const timePart = parsed.data.time ?? "23:59:59";
+    const appointmentDateTime = new Date(`${parsed.data.date}T${timePart}`);
+    if (Number.isNaN(appointmentDateTime.getTime()))
+        return false;
 
     return appointmentDateTime < new Date();
 };
 
 const isUpcomingStatus = (status: unknown): boolean => {
-    if (status === AppointmentStatus.Upcoming) return true;
+    if (status === AppointmentStatus.Upcoming)
+        return true;
     const normalized = String(status ?? "").trim().toLowerCase();
     return normalized === "upcoming" || normalized === "0";
 };
@@ -63,20 +74,15 @@ export const AppointmentCard = ({ appointment, onDelete, onEdit }: AppointmentCa
     const canDelete = !isDoctor && !isAdmin && Boolean(onDelete);
     const canEdit = !isDoctor && !isAdmin && isUpcoming;
 
-    const statusBadgeStyle =
-        DEFAULT_STATUS_STYLES[normalizedStatusKey] ??
-        "bg-slate-50 text-slate-700 border-slate-200";
+    const statusBadgeStyle = DEFAULT_STATUS_STYLES[normalizedStatusKey] ?? "bg-slate-50 text-slate-700 border-slate-200";
 
-    const displayName = isDoctor
-        ? appointment.patientName
-        : appointment.doctorName;
+    const displayName = isDoctor ? appointment.patientName : appointment.doctorName;
 
-    const avatarUrl = isDoctor
-        ? appointment.patientAvatarUrl
-        : appointment.doctorAvatarUrl ?? guestAvatar;
+    const avatarUrl = isDoctor ? appointment.patientAvatarUrl : appointment.doctorAvatarUrl ?? guestAvatar;
 
     const handleDeleteClick = async () => {
-        if (!onDelete || isDeleting) return;
+        if (!onDelete || isDeleting)
+            return;
         setIsDeleting(true);
         try {
             await onDelete(appointment.id);
@@ -86,7 +92,8 @@ export const AppointmentCard = ({ appointment, onDelete, onEdit }: AppointmentCa
     };
 
     const handleEditClick = () => {
-        if (isDeleting) return;
+        if (isDeleting)
+            return;
         if (onEdit) {
             onEdit(appointment);
             return;

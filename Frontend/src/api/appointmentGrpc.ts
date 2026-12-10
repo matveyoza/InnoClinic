@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { GrpcWebFetchTransport } from '@protobuf-ts/grpcweb-transport';
 import { RpcError } from '@protobuf-ts/runtime-rpc';
 import { AppointmentsGrpcClient } from '../grpc/appointments.client';
@@ -19,29 +20,47 @@ const transport = new GrpcWebFetchTransport({
 
 const grpcClient = new AppointmentsGrpcClient(transport);
 
-export const rebookAppointmentGrpc = async (
-  oldAppointmentId: string,
-  newAppointment: Omit<Appointment, 'id'>
-): Promise<RebookAppointmentResponse> => {
-  const normalizedTime =
-    newAppointment.time.length === 5
-      ? `${newAppointment.time}:00`
-      : newAppointment.time;
+const rebookInputSchema = z.object({
+  oldAppointmentId: z.string().uuid('Invalid appointment ID'),
+  newAppointment: z.object({
+    doctorId: z.string().uuid('Invalid doctor ID'),
+    doctorName: z.string().trim().min(1, 'Doctor name is required'),
+    doctorSpecialty: z.string().optional(),
+    room: z.coerce.number().int().nonnegative().optional(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'),
+    time: z.string().trim().min(1, 'Time is required'),
+    patientId: z.string().uuid('Invalid patient ID'),
+    patientName: z.string().trim().min(1, 'Patient name is required'),
+  }),
+});
+
+export const rebookAppointmentGrpc = async (oldAppointmentId: string, newAppointment: Omit<Appointment, 'id'>): Promise<RebookAppointmentResponse> => {
+  const parsed = rebookInputSchema.safeParse({
+    oldAppointmentId,
+    newAppointment,
+  });
+
+  if (!parsed.success) {
+    const message = parsed.error.issues.map((i) => i.message).join('; ');
+    throw new Error(`Invalid rebook request: ${message}`);
+  }
+
+  const validData = parsed.data;
 
   const request: RebookAppointmentRequest = {
-    oldAppointmentId,
-    doctorId: newAppointment.doctorId,
-    doctorName: newAppointment.doctorName,
-    doctorSpecialty: newAppointment.doctorSpecialty ?? '',
-    room: Number(newAppointment.room ?? 0),
-    date: newAppointment.date,
-    time: normalizedTime,
-    patientId: newAppointment.patientId,
-    patientName: newAppointment.patientName,
+    oldAppointmentId: validData.oldAppointmentId,
+    doctorId: validData.newAppointment.doctorId,
+    doctorName: validData.newAppointment.doctorName,
+    doctorSpecialty: validData.newAppointment.doctorSpecialty ?? '',
+    room: Number(validData.newAppointment.room ?? 0),
+    date: validData.newAppointment.date,
+    time: validData.newAppointment.time,
+    patientId: validData.newAppointment.patientId,
+    patientName: validData.newAppointment.patientName,
   };
 
   try {
-    const call = grpcClient.rebookAppointment(request);
+    const call = grpcClient.rebookAppointmentAsync(request);
     const { response } = await call;
     return response;
   } catch (error) {

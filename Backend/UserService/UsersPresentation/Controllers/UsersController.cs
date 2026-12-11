@@ -64,29 +64,5 @@ namespace UsersPresentation.Controllers
 
             return StatusCode(userResult.StatusCode, userResult.Value);
         }
-
-        [AllowAnonymous]
-        [HttpPost("profile")]
-        public async Task<IActionResult> CreateUserProfile([FromBody] UserProfileDto profileDto)
-        {
-            var result = await _userService.CreateUserProfileAsync(profileDto);
-
-            if (!result.IsSuccess)
-                return StatusCode(result.StatusCode, result.ErrorMessage);
-
-            return StatusCode(result.StatusCode);
-        }
-
-        [HttpDelete("profile/{id:guid}")]
-        [Authorize(Roles = $"{AppRoles.Admin}")]
-        public async Task<IActionResult> DeleteUserAsync(Guid id)
-        {
-            var result = await _userService.DeleteUserAsync(id);
-
-            if (!result.IsSuccess)
-                return StatusCode(result.StatusCode, result.ErrorMessage);
-
-            return StatusCode(result.StatusCode);
-        }
     }
 }

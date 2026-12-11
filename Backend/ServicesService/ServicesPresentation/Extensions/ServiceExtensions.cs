@@ -1,4 +1,5 @@
 ﻿using Entities.Contracts;
+using MassTransit;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -6,6 +7,7 @@ using Repository;
 using Repository.Persistense;
 using Service;
 using Service.Constants;
+using Service.Consumers;
 using Service.Contracts;
 using System.IdentityModel.Tokens.Jwt;
 using System.Text;
@@ -78,6 +80,38 @@ namespace ServicesPresentation.Extensions
                         return Task.CompletedTask;
                     }
                 };
+            });
+        }
+
+        public static void ConfigureMassTransit(this IServiceCollection services)
+        {
+            var rabbitHost = Environment.GetEnvironmentVariable("RABBITMQ_HOST");
+            var rabbitUser = Environment.GetEnvironmentVariable("RABBITMQ_USER")!;
+            var rabbitPass = Environment.GetEnvironmentVariable("RABBITMQ_PASS")!;
+
+            services.AddMassTransit(x =>
+            {
+                x.AddConsumer<DoctorRegisteredConsumer>();
+
+                x.UsingRabbitMq((context, cfg) =>
+                {
+                    cfg.Host(rabbitHost, "/", h =>
+                    {
+                        h.Username(rabbitUser);
+                        h.Password(rabbitPass);
+                    });
+
+                    cfg.ReceiveEndpoint("services-doctor-registered", e =>
+                    {
+                        e.UseMessageRetry(r => r.Exponential(
+                            retryLimit: 3,
+                            minInterval: TimeSpan.FromSeconds(1),
+                            maxInterval: TimeSpan.FromSeconds(10),
+                            intervalDelta: TimeSpan.FromSeconds(2)));
+
+                        e.ConfigureConsumer<DoctorRegisteredConsumer>(context);
+                    });
+                });
             });
         }
     }

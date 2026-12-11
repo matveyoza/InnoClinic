@@ -2,15 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import {
-  MdClose,
-  MdAttachFile,
-  MdDeleteOutline,
-  MdDescription,
-  MdKeyboardArrowDown,
-  MdCheck,
-  MdAccessTime,
-} from "react-icons/md";
+import {MdClose, MdAttachFile, MdDeleteOutline, MdDescription, MdKeyboardArrowDown, MdCheck, MdAccessTime} from "react-icons/md";
 import { AppointmentStatus } from "../../types/enums/appointmentStatus";
 import type { Appointment } from "../../types/appointment";
 import { useUserStore } from "../../store/useUser";
@@ -19,14 +11,16 @@ import type { DoctorDto } from "../../dto/DoctorDto";
 import type { BookedTimeSegmentDto } from "../../dto/BookedTimeSegmentDto";
 import toast from "react-hot-toast";
 
-const WORK_DAY_START_MINUTES = 8 * 60;  // 08:00
-const WORK_DAY_END_MINUTES = 17 * 60;   // 17:00
+const WORK_DAY_START_MINUTES = 8 * 60;
+const WORK_DAY_END_MINUTES = 17 * 60;
 const DEFAULT_DURATION_MINUTES = 30;
 
 const toMinutes = (timeStr?: string | null): number | null => {
-  if (!timeStr || typeof timeStr !== "string") return null;
+  if (!timeStr || typeof timeStr !== "string")
+    return null;
   const [hours, minutes] = timeStr.split(":").map(Number);
-  if (Number.isNaN(hours) || Number.isNaN(minutes)) return null;
+  if (Number.isNaN(hours) || Number.isNaN(minutes))
+    return null;
   return hours * 60 + minutes;
 };
 
@@ -69,8 +63,10 @@ const createAppointmentSchema = z
   })
   .refine(
     (data) => {
-      if (!data.date || !data.time) return true;
-      const selectedDateTime = new Date(`${data.date}T${data.time}:00`);
+      if (!data.date || !data.time)
+        return true;
+      const normalized = data.time.length === 5 ? `${data.time}:00` : data.time;
+      const selectedDateTime = new Date(`${data.date}T${normalized}`);
       return selectedDateTime > new Date();
     },
     {
@@ -85,13 +81,11 @@ interface CreateAppointmentTabProps {
   isOpen: boolean;
   onClose: () => void;
   onSave: (appointment: Omit<Appointment, "id">) => Promise<void>;
+  editingAppointment?: Appointment | null;
+  onRebook?: (oldAppointmentId: string, appointment: Omit<Appointment, "id">) => Promise<void>;
 }
 
-export const CreateAppointmentTab = ({
-  isOpen,
-  onClose,
-  onSave,
-}: CreateAppointmentTabProps) => {
+export const CreateAppointmentTab = ({isOpen, onClose, onSave, editingAppointment = null, onRebook}: CreateAppointmentTabProps) => {
   const user = useUserStore((state) => state.user);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
@@ -104,14 +98,9 @@ export const CreateAppointmentTab = ({
   const [bookedSegments, setBookedSegments] = useState<BookedTimeSegmentDto[]>([]);
   const [isLoadingSlots, setIsLoadingSlots] = useState(false);
 
-  const {
-    register,
-    handleSubmit,
-    reset,
-    watch,
-    setValue,
-    formState: { errors, isSubmitting },
-  } = useForm<CreateAppointmentInputs>({
+  const isRebookMode = Boolean(editingAppointment);
+
+  const {register, handleSubmit, reset, watch, setValue, formState: { errors, isSubmitting }} = useForm<CreateAppointmentInputs>({
     resolver: zodResolver(createAppointmentSchema),
     defaultValues: {
       doctorId: "",
@@ -125,6 +114,39 @@ export const CreateAppointmentTab = ({
       documents: [],
     },
   });
+
+  useEffect(() => {
+    if (!isOpen)
+      return;
+
+    if (editingAppointment) {
+      const normalizedTime = editingAppointment.time ? editingAppointment.time.slice(0, 5) : "";
+
+      reset({
+        doctorId: editingAppointment.doctorId,
+        doctorName: editingAppointment.doctorName,
+        doctorSpecialty: editingAppointment.doctorSpecialty ?? "",
+        doctorAvatarUrl: editingAppointment.doctorAvatarUrl ?? "",
+        date: editingAppointment.date,
+        time: normalizedTime,
+        room: editingAppointment.room ? Number(editingAppointment.room) : null,
+        status: AppointmentStatus.Upcoming,
+        documents: editingAppointment.documents ?? [],
+      });
+    } else {
+      reset({
+        doctorId: "",
+        doctorName: "",
+        doctorSpecialty: "",
+        doctorAvatarUrl: "",
+        date: "",
+        time: "",
+        room: null,
+        status: AppointmentStatus.Upcoming,
+        documents: [],
+      });
+    }
+  }, [isOpen, editingAppointment, reset]);
 
   const documents = watch("documents");
   const selectedDoctorId = watch("doctorId");
@@ -140,13 +162,11 @@ export const CreateAppointmentTab = ({
     [doctors, selectedDoctorId]
   );
 
-  const appointmentDuration =
-    selectedDoctor?.appointmentDuration && selectedDoctor.appointmentDuration > 0
-      ? selectedDoctor.appointmentDuration
-      : DEFAULT_DURATION_MINUTES;
+  const appointmentDuration = selectedDoctor?.appointmentDuration && selectedDoctor.appointmentDuration > 0 ? selectedDoctor.appointmentDuration : DEFAULT_DURATION_MINUTES;
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen)
+      return;
 
     const fetchDoctors = async () => {
       setIsLoadingDoctors(true);
@@ -191,31 +211,27 @@ export const CreateAppointmentTab = ({
 
       const isBooked = segments.some((seg) => {
         const bookedStart = toMinutes(seg.startTime);
-        if (bookedStart === null) return false;
+        if (bookedStart === null)
+          return false;
         const bookedEnd = bookedStart + appointmentDuration;
         return bookedStart < endMin && startMin < bookedEnd;
       });
 
-      const isPast =
-        Boolean(selectedDate) &&
-        (selectedDate < currentToday ||
-          (selectedDate === currentToday && startMin <= currentMinutes));
+      const isPast = Boolean(selectedDate) && (selectedDate < currentToday || (selectedDate === currentToday && startMin <= currentMinutes));
 
-      slots.push({
-        start: formatMinutesToTime(startMin),
-        end: formatMinutesToTime(endMin),
-        isUnavailable: isBooked || isPast,
-      });
+      slots.push({start: formatMinutesToTime(startMin), end: formatMinutesToTime(endMin), isUnavailable: isBooked || isPast});
     }
 
     return slots;
   }, [appointmentDuration, bookedSegments, selectedDate]);
 
-  if (!isOpen) return null;
+  if (!isOpen)
+    return null;
 
   const formatDoctorName = (doc: DoctorDto) => {
     const fullName = [doc.firstName, doc.lastName].filter(Boolean).join(" ").trim();
-    if (fullName) return `Dr. ${fullName}`;
+    if (fullName)
+      return `Dr. ${fullName}`;
     return doc.userName || doc.email || "";
   };
 
@@ -253,10 +269,7 @@ export const CreateAppointmentTab = ({
     setIsLoadingSlots(true);
 
     try {
-      const response = await servicesApi.get<BookedTimeSegmentDto[]>(
-        `/time-segments/${selectedDoctorId}`,
-        { params: { date: selectedDate } }
-      );
+      const response = await servicesApi.get<BookedTimeSegmentDto[]>(`/time-segments/${selectedDoctorId}`, { params: { date: selectedDate } });
       setBookedSegments(Array.isArray(response.data) ? response.data : []);
     } catch (error) {
       console.error("Failed to fetch booked segments:", error);
@@ -273,7 +286,8 @@ export const CreateAppointmentTab = ({
   };
 
   const handleFileUpload = (files: FileList | null) => {
-    if (!files || files.length === 0) return;
+    if (!files || files.length === 0)
+      return;
 
     const newDocs = Array.from(files).map((file) => ({
       id: crypto.randomUUID(),
@@ -283,14 +297,12 @@ export const CreateAppointmentTab = ({
     }));
 
     setValue("documents", [...documents, ...newDocs]);
-    if (fileInputRef.current) fileInputRef.current.value = "";
+    if (fileInputRef.current)
+      fileInputRef.current.value = "";
   };
 
   const handleRemoveDoc = (id: string) => {
-    setValue(
-      "documents",
-      documents.filter((doc) => doc.id !== id)
-    );
+    setValue("documents", documents.filter((doc) => doc.id !== id));
   };
 
   const submitAppointment = async (data: CreateAppointmentInputs) => {
@@ -299,31 +311,45 @@ export const CreateAppointmentTab = ({
       return;
     }
 
+    const payload: Omit<Appointment, "id"> = {
+      patientId: editingAppointment?.patientId || user.id,
+      patientName: editingAppointment?.patientName || user.userName,
+      patientAvatarUrl:
+        editingAppointment?.patientAvatarUrl ?? user?.avatarUrl ?? null,
+      doctorId: data.doctorId,
+      doctorName: data.doctorName,
+      doctorSpecialty: data.doctorSpecialty,
+      doctorAvatarUrl: data.doctorAvatarUrl || null,
+      date: data.date,
+      time: data.time,
+      room: data.room,
+      status: data.status,
+      documents: data.documents.length > 0 ? data.documents : undefined,
+    };
+
     try {
-      await onSave({
-        patientId: user.id,
-        patientName: user.userName,
-        patientAvatarUrl: user?.avatarUrl ?? null,
-        doctorId: data.doctorId,
-        doctorName: data.doctorName,
-        doctorSpecialty: data.doctorSpecialty,
-        doctorAvatarUrl: data.doctorAvatarUrl || null,
-        date: data.date,
-        time: data.time,
-        room: data.room,
-        status: data.status,
-        documents: data.documents.length > 0 ? data.documents : undefined,
-      });
+      if (editingAppointment && onRebook) {
+        const oldTime = editingAppointment.time?.slice(0, 5) ?? "";
+        if (editingAppointment.doctorId === data.doctorId && editingAppointment.date === data.date && oldTime === data.time) {
+          toast.error("Please select a new doctor, date, or time slot to re-book.");
+          return;
+        }
+
+        await onRebook(editingAppointment.id, payload);
+      } else {
+        await onSave(payload);
+      }
 
       reset();
       onClose();
     } catch (error: any) {
-      if (error?.response?.status === 409) {
+      const isConflict = error?.response?.status === 409;
+
+      if (isConflict) {
         toast.error("This time slot was just booked. Please choose another time.");
         setValue("time", "");
       } else {
-        const message =
-          error?.response?.data?.message || "Failed to save appointment.";
+        const message = error?.response?.data?.message || error?.message || "Failed to save appointment.";
         toast.error(message);
       }
     }
@@ -348,9 +374,13 @@ export const CreateAppointmentTab = ({
       <aside className="relative w-full max-w-lg max-h-[90vh] bg-white rounded-2xl shadow-2xl flex flex-col z-10 overflow-hidden">
         <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
           <div>
-            <h2 className="text-xl font-bold text-slate-800">New Appointment</h2>
+            <h2 className="text-xl font-bold text-slate-800">
+              {isRebookMode ? "Re-book Appointment" : "New Appointment"}
+            </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Fill in appointment and clinical details
+              {isRebookMode
+                ? "Select a different doctor, date, or time slot"
+                : "Fill in appointment and clinical details"}
             </p>
           </div>
           <button
@@ -382,18 +412,12 @@ export const CreateAppointmentTab = ({
               }`}
             >
               <span
-                className={
-                  selectedDoctorName ? "text-slate-800 font-medium" : "text-slate-400"
-                }
+                className={selectedDoctorName ? "text-slate-800 font-medium" : "text-slate-400"}
               >
-                {isLoadingDoctors
-                  ? "Loading doctors..."
-                  : selectedDoctorName || "Select a doctor"}
+                {isLoadingDoctors ? "Loading doctors..." : selectedDoctorName || "Select a doctor"}
               </span>
               <MdKeyboardArrowDown
-                className={`w-5 h-5 text-slate-400 transition-transform duration-150 ${
-                  isDropdownOpen ? "rotate-180" : ""
-                }`}
+                className={`w-5 h-5 text-slate-400 transition-transform duration-150 ${isDropdownOpen ? "rotate-180" : ""}`}
               />
             </button>
 
@@ -419,11 +443,8 @@ export const CreateAppointmentTab = ({
                         role="option"
                         aria-selected={isSelected}
                         onClick={() => handleSelectDoctor(doc)}
-                        className={`px-3.5 py-2.5 flex items-center justify-between cursor-pointer transition-colors ${
-                          isSelected
-                            ? "bg-emerald-50/80 text-emerald-900"
-                            : "hover:bg-slate-50 text-slate-700"
-                        }`}
+                        className={`px-3.5 py-2.5 flex items-center justify-between cursor-pointer transition-colors ${isSelected ? "bg-emerald-50/80 text-emerald-900"
+                           : "hover:bg-slate-50 text-slate-700"}`}
                       >
                         <div className="min-w-0 pr-2">
                           <p className="text-sm font-medium truncate">
@@ -498,9 +519,7 @@ export const CreateAppointmentTab = ({
               <input
                 type="date"
                 min={todayStr}
-                className={`w-full px-3.5 py-2 text-sm border rounded-lg transition-all ${
-                  errors.date
-                    ? "border-red-500 focus:ring-red-500/20 focus:border-red-500"
+                className={`w-full px-3.5 py-2 text-sm border rounded-lg transition-all ${errors.date ? "border-red-500 focus:ring-red-500/20 focus:border-red-500"
                     : "border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600"
                 }`}
                 {...dateRegistration}
@@ -531,11 +550,7 @@ export const CreateAppointmentTab = ({
                 }`}
               >
                 <span>
-                  {selectedTime
-                    ? selectedTime
-                    : canChooseTime
-                      ? "Choose the time"
-                      : "Select doctor & date"}
+                  {selectedTime ? selectedTime : canChooseTime ? "Choose the time" : "Select doctor & date"}
                 </span>
                 <MdAccessTime className="w-4 h-4 text-slate-400 shrink-0" />
               </button>
@@ -609,7 +624,7 @@ export const CreateAppointmentTab = ({
               disabled={isSubmitting}
               className="px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-lg shadow-sm transition-colors cursor-pointer"
             >
-              {isSubmitting ? "Saving..." : "Save Appointment"}
+              {isSubmitting ? "Saving..." : isRebookMode ? "Re-book Appointment" : "Save Appointment"}
             </button>
           </div>
         </form>
@@ -664,7 +679,7 @@ export const CreateAppointmentTab = ({
                                 : "bg-white text-slate-700 border-slate-200 hover:border-emerald-500 hover:text-emerald-700 cursor-pointer"
                           }`}
                         >
-                          {slot.start} – {slot.end}
+                          {slot.start} - {slot.end}
                         </button>
                       );
                     })}

@@ -22,5 +22,6 @@
         public ICollection<AppointmentDocument> Documents { get; set; } = new List<AppointmentDocument>();
 
         public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+        public Guid? TimeSegmentId { get; set; }
     }
 }

@@ -10,5 +10,7 @@ namespace Service.Contracts
             CancellationToken cancellationToken);
 
         Task DeleteAppointmentAsync(Guid appointmentId, Guid currentUserId, string role, CancellationToken cancellationToken = default);
+        Task<AppointmentDto> RebookAppointmentAsync(Guid oldAppointmentId, Guid currentUserId, string role, string currentUserName, AppointmentForCreationDto newAppointmentRequest,
+            CancellationToken cancellationToken = default);
     }
 }

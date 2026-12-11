@@ -6,20 +6,23 @@ using Service.Contracts;
 using Service.Shared.DataTransferObjects;
 using Service.Shared.Records;
 using Service.Shared.Exceptions;
+using Microsoft.Extensions.Logging;
 
 namespace Service
 {
     public class AppointmentService : IAppointmentService
     {
+        private readonly ILogger<AppointmentService> _logger;
         private readonly IAppointmentRepository _repository;
         private readonly IMapper _mapper;
         private readonly IServicesTimeSegmentClient _servicesClient;
 
-        public AppointmentService(IAppointmentRepository repository, IMapper mapper, IServicesTimeSegmentClient servicesClient)
+        public AppointmentService(IAppointmentRepository repository, IMapper mapper, IServicesTimeSegmentClient servicesClient, ILogger<AppointmentService> logger)
         {
             _repository = repository;
             _mapper = mapper;
             _servicesClient = servicesClient;
+            _logger = logger;
         }
 
         public async Task<IEnumerable<AppointmentDto>> GetAppointmentsAsync(Guid userId, string role, CancellationToken cancellationToken)
@@ -104,8 +107,9 @@ namespace Service
                 {
                     await _servicesClient.DeleteSlotAsync(appointment.TimeSegmentId.Value, cancellationToken);
                 }
-                catch
+                catch(Exception ex)
                 {
+                    _logger.LogError(ex, "Failed to delete time segment for TimeSegmentId {TimeSegmentId.Value}", appointment.TimeSegmentId.Value);
                     throw;
                 }
             }
@@ -163,8 +167,10 @@ namespace Service
 
                 await _repository.CreateAppointmentAsync(newAppointment, cancellationToken);
             }
-            catch
+            catch(Exception ex)
             {
+                _logger.LogError(ex, "Failed to create appointment for AppointmentId {newAppointment.Id}", newAppointment.Id);
+
                 await _servicesClient.DeleteSlotAsync(bookedSegmentId, cancellationToken);
                 throw;
             }
@@ -178,8 +184,9 @@ namespace Service
 
                 await _repository.DeleteAppointmentAsync(existingAppointment, cancellationToken);
             }
-            catch
+            catch(Exception ex)
             {
+                _logger.LogError(ex, "Failed to delete old time segment or appointment for Appointment Id {Id}", existingAppointment.Id);
                 await _repository.DeleteAppointmentAsync(newAppointment, cancellationToken);
                 await _servicesClient.DeleteSlotAsync(bookedSegmentId, cancellationToken);
                 throw;

@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useLoaderData, useRevalidator, useNavigation } from 'react-router-dom';
 import { appointmentApi } from '../../api/axios';
+import { rebookAppointmentGrpc } from '../../api/appointmentGrpc';
+import { RpcError } from '@protobuf-ts/runtime-rpc';
 import { AppointmentsHeader } from '../../components/Appointments/AppointmentsHeader';
 import { AppointmentsList } from '../../components/Appointments/AppointmentsList';
 import { CreateAppointmentTab } from '../../components/Appointments/CreateAppointmentTab';
@@ -10,8 +12,7 @@ import type { Appointment } from '../../types/appointment';
 import { AppointmentStatus } from '../../types/enums/appointmentStatus';
 import { normalizeAppointments } from '../../utils/appointmentUtils';
 import toast from 'react-hot-toast';
-import axios from 'axios';
-import { AxiosError } from 'axios';
+import axios, { AxiosError } from 'axios';
 
 export const mainPageLoader = async (): Promise<Appointment[]> => {
   const response = await appointmentApi.get<Appointment[]>('');
@@ -27,6 +28,7 @@ export const MainPage = () => {
   const navigation = useNavigation();
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editingAppointment, setEditingAppointment] = useState<Appointment | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const isRevalidating =
@@ -49,6 +51,21 @@ export const MainPage = () => {
     [normalizedAppointments]
   );
 
+  const handleOpenCreate = () => {
+    setEditingAppointment(null);
+    setIsCreateOpen(true);
+  };
+
+  const handleOpenEdit = (appointment: Appointment) => {
+    setEditingAppointment(appointment);
+    setIsCreateOpen(true);
+  };
+
+  const handleCloseModal = () => {
+    setIsCreateOpen(false);
+    setEditingAppointment(null);
+  };
+
   const handleSaveAppointment = async (newAppointment: Omit<Appointment, 'id'>) => {
     setActionError(null);
     try {
@@ -66,6 +83,30 @@ export const MainPage = () => {
         setActionError(
           axiosError?.response?.data?.message || 'Failed to create appointment.'
         );
+      }
+
+      throw error;
+    }
+  };
+
+  const handleRebookAppointment = async (
+    oldAppointmentId: string,
+    updatedAppointment: Omit<Appointment, 'id'>
+  ) => {
+    setActionError(null);
+    try {
+      await rebookAppointmentGrpc(oldAppointmentId, updatedAppointment);
+      toast.success('Appointment re-booked successfully');
+      revalidator.revalidate();
+    } catch (error: unknown) {
+      console.error('Failed to re-book appointment via gRPC:', error);
+
+      if (error instanceof RpcError) {
+        if (error.code !== 'FAILED_PRECONDITION' && error.code !== 'ALREADY_EXISTS') {
+          setActionError(error.message || 'Failed to re-book appointment.');
+        }
+      } else {
+        setActionError('Failed to re-book appointment.');
       }
 
       throw error;
@@ -116,7 +157,7 @@ export const MainPage = () => {
           countLabel={isDoctor ? 'Upcoming Patients' : 'Upcoming Visits'}
           upcomingCount={upcomingCount}
           canCreate={canCreate}
-          onOpenCreate={() => setIsCreateOpen(true)}
+          onOpenCreate={handleOpenCreate}
         />
 
         {actionError && (
@@ -135,14 +176,17 @@ export const MainPage = () => {
                 : 'No appointments scheduled.'
             }
             onDeleteAppointment={handleDeleteAppointment}
+            onEditAppointment={handleOpenEdit}
           />
         </div>
       </div>
 
       <CreateAppointmentTab
         isOpen={isCreateOpen}
-        onClose={() => setIsCreateOpen(false)}
+        onClose={handleCloseModal}
         onSave={handleSaveAppointment}
+        editingAppointment={editingAppointment}
+        onRebook={handleRebookAppointment}
       />
     </Layout>
   );

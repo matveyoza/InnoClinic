@@ -73,6 +73,9 @@ namespace Repository.Migrations
                     b.Property<TimeOnly>("Time")
                         .HasColumnType("time");
 
+                    b.Property<Guid?>("TimeSegmentId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Date", "Time")

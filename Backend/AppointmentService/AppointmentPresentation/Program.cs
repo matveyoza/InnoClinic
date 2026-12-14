@@ -1,14 +1,17 @@
 using AppointmentPresentation.Extensions;
+using AppointmentPresentation.Grpc;
+using AppointmentPresentation.Middleware;
 using AppointmentPresentation.Options;
 using DotNetEnv;
 using FluentValidation;
 using FluentValidation.AspNetCore;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Options;
+using Service.Constants;
 using Service.Contracts;
 using Service.Handlers;
 using Service.Mapping;
 using Service.Validators;
-using AppointmentPresentation.Middleware;
 
 if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("APPOINTMENT_DB_CONNECTION")))
 {
@@ -17,9 +20,19 @@ if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("APPOINTMENT_DB
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.ConfigureEndpointDefaults(listenOptions =>
+    {
+        listenOptions.Protocols = HttpProtocols.Http1AndHttp2;
+    });
+});
+
 builder.Services.ConfigureSqlContext();
 
 builder.Services.ConfigureJwt();
+
+builder.Services.ConfigureCors(builder.Configuration);
 
 builder.Services
     .AddOptions<ServiceUrlsOptions>()
@@ -50,6 +63,7 @@ builder.Services.AddControllers().AddJsonOptions(options =>
 {
     options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
 });
+builder.Services.AddGrpc();
 
 builder.Services.AddFluentValidationAutoValidation();
 builder.Services.AddValidatorsFromAssembly(typeof(AppointmentForCreationDtoValidator).Assembly);
@@ -60,9 +74,14 @@ app.UseMiddleware<GlobalExceptionHandlingMiddleware>();
 
 app.UseHttpsRedirection();
 
+app.UseCors(AppConstants.CorsPolicy);
+
+app.UseGrpcWeb();
+
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapGrpcService<AppointmentsGrpcService>().EnableGrpcWeb().RequireCors(AppConstants.CorsPolicy);
 
 app.Run();

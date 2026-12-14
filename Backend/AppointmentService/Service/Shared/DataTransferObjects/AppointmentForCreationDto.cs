@@ -11,7 +11,7 @@
         public string? DoctorAvatarUrl { get; init; }
         public DateOnly Date { get; init; }
         public TimeOnly Time { get; init; }
-        public int Room { get; init; }
+        public int Room { get; set; }
         public IReadOnlyList<AppointmentDocumentForCreationDto>? Documents { get; init; }
     }
 }

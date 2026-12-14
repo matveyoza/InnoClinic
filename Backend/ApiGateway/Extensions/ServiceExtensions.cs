@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
+﻿using ApiGateway.Constants;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Text;
@@ -7,6 +8,21 @@ namespace ApiGateway.Extensions
 {
     public static class ServiceExtensions
     {
+        public static void ConfigureCors(this IServiceCollection services, IConfiguration configuration)
+        {
+            var origins = (Environment.GetEnvironmentVariable("ALLOWED_ORIGINS") ?? "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+            services.AddCors(options =>
+            {
+                options.AddPolicy(AppConstants.CorsPolicy, builder =>
+                    builder.WithOrigins(origins)
+                        .WithMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                        .WithHeaders("Content-Type", "Authorization", "Accept", "X-Requested-With", "X-Grpc-Web", "X-User-Agent", "Grpc-Timeout")
+                        .WithExposedHeaders("Grpc-Status", "Grpc-Message", "Grpc-Encoding", "Grpc-Accept-Encoding")
+                        .AllowCredentials());
+            });
+        }
         public static void ConfigureJwt(this IServiceCollection services)
         {
             var secretKey = Environment.GetEnvironmentVariable("JWT_SECRET_KEY");

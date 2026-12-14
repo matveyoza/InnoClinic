@@ -6,7 +6,7 @@
         public string Specialty { get; init; } = string.Empty;
         public string FirstName { get; set; } = string.Empty;
         public string LastName { get; set; } = string.Empty;
-        public int RoomNumber { get; init; }
-        public int AppointmentDuration { get; init; }
+        public int RoomNumber { get; set; }
+        public int AppointmentDuration { get; set; }
     }
 }

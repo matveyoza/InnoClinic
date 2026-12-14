@@ -27,8 +27,13 @@ services:
       JWT_VALID_ISSUER: "${JWT_VALID_ISSUER}"
       JWT_VALID_AUDIENCE: "${JWT_VALID_AUDIENCE}"
       ALLOWED_ORIGINS: "${ALLOWED_ORIGINS}"
+      RABBITMQ_HOST: "rabbitmq"
+      RABBITMQ_USER: "${RABBITMQ_USER}"
+      RABBITMQ_PASS: "${RABBITMQ_PASS}"
     depends_on:
       sqlserver:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   users:
@@ -43,8 +48,13 @@ services:
       JWT_VALID_ISSUER: "${JWT_VALID_ISSUER}"
       JWT_VALID_AUDIENCE: "${JWT_VALID_AUDIENCE}"
       ALLOWED_ORIGINS: "${ALLOWED_ORIGINS}"
+      RABBITMQ_HOST: "rabbitmq"
+      RABBITMQ_USER: "${RABBITMQ_USER}"
+      RABBITMQ_PASS: "${RABBITMQ_PASS}"
     depends_on:
       sqlserver:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   appointments:
@@ -59,8 +69,13 @@ services:
       JWT_VALID_ISSUER: "${JWT_VALID_ISSUER}"
       JWT_VALID_AUDIENCE: "${JWT_VALID_AUDIENCE}"
       ALLOWED_ORIGINS: "${ALLOWED_ORIGINS}"
+      RABBITMQ_HOST: "rabbitmq"
+      RABBITMQ_USER: "${RABBITMQ_USER}"
+      RABBITMQ_PASS: "${RABBITMQ_PASS}"
     depends_on:
       sqlserver:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   services:
@@ -75,8 +90,13 @@ services:
       JWT_VALID_ISSUER: "${JWT_VALID_ISSUER}"
       JWT_VALID_AUDIENCE: "${JWT_VALID_AUDIENCE}"
       ALLOWED_ORIGINS: "${ALLOWED_ORIGINS}"
+      RABBITMQ_HOST: "rabbitmq"
+      RABBITMQ_USER: "${RABBITMQ_USER}"
+      RABBITMQ_PASS: "${RABBITMQ_PASS}"
     depends_on:
       sqlserver:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   frontend:
@@ -87,6 +107,23 @@ services:
       - "5173:80"
     depends_on:
       - apigateway
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: innoclinic-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: "${RABBITMQ_USER}"
+      RABBITMQ_DEFAULT_PASS: "${RABBITMQ_PASS}"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
@@ -106,4 +143,5 @@ services:
       retries: 10
 
 volumes:
+  rabbitmq_data:
   sqlserver_data:

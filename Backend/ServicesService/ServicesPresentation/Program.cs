@@ -15,6 +15,8 @@ builder.Services.ConfigureCors(builder.Configuration);
 
 builder.Services.ConfigureSqlContext();
 
+builder.Services.ConfigureMassTransit();
+
 builder.Services.ConfigureRepository();
 builder.Services.ConfigureService();
 

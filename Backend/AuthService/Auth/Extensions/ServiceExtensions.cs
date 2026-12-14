@@ -7,6 +7,7 @@ using Repository;
 using Service.Constants;
 using System.IdentityModel.Tokens.Jwt;
 using System.Text;
+using MassTransit;
 
 namespace AuthPresentation.Extensions
 {
@@ -96,6 +97,25 @@ namespace AuthPresentation.Extensions
                         return Task.CompletedTask;
                     }
                 };
+            });
+        }
+
+        public static void ConfigureMassTransit(this IServiceCollection services)
+        {
+            var rabbitHost = Environment.GetEnvironmentVariable("RABBITMQ_HOST");
+            var rabbitUser = Environment.GetEnvironmentVariable("RABBITMQ_USER")!;
+            var rabbitPass = Environment.GetEnvironmentVariable("RABBITMQ_PASS")!;
+
+            services.AddMassTransit(x =>
+            {
+                x.UsingRabbitMq((context, cfg) =>
+                {
+                    cfg.Host(rabbitHost, "/", h =>
+                    {
+                        h.Username(rabbitUser);
+                        h.Password(rabbitPass);
+                    });
+                });
             });
         }
     }

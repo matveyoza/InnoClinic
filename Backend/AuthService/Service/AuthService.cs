@@ -1,6 +1,8 @@
 ﻿using AutoMapper;
 using Entities.Models;
 using Entities.Shared;
+using InnoClinic.Shared.Events;
+using MassTransit;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
@@ -16,25 +18,29 @@ namespace Service
 {
     public class AuthService : IAuthService
     {
-        private readonly IUsersClient _usersClient;
-        private readonly IServicesClient _servicesClient;
         private readonly UserManager<User> _userManager;
         private readonly IConfiguration _configuration;
         private readonly ILogger<AuthService> _logger;
         private readonly IMapper _mapper;
+        private readonly IPublishEndpoint _publishEndpoint;
 
-        public AuthService(UserManager<User> userManager, IConfiguration configuration, ILogger<AuthService> logger, IMapper mapper, IUsersClient usersClient, IServicesClient servicesClient)
+        public AuthService(UserManager<User> userManager, IConfiguration configuration, ILogger<AuthService> logger, IMapper mapper, IPublishEndpoint publishEndpoint)
         {
             _userManager = userManager;
             _configuration = configuration;
             _logger = logger;
             _mapper = mapper;
-            _usersClient = usersClient;
-            _servicesClient = servicesClient;
+            _publishEndpoint = publishEndpoint;
         }
 
         public async Task<Result> RegisterUserAsync(UserForRegistrationDto registerDto)
         {
+            var assignedRole = string.IsNullOrWhiteSpace(registerDto.Role) ? "Patient" : registerDto.Role.Trim();
+            var isDoctor = string.Equals(assignedRole, "Doctor", StringComparison.OrdinalIgnoreCase);
+
+            if (isDoctor && (registerDto.AppointmentDuration is null || registerDto.AppointmentDuration <= 0))
+                return Result.Failure("Appointment duration must be greater than zero for doctors.", statusCode: StatusCodes.Status400BadRequest);
+
             var user = _mapper.Map<User>(registerDto);
             var createResult = await _userManager.CreateAsync(user, registerDto.Password);
 
@@ -44,8 +50,6 @@ namespace Service
                 _logger.LogError("Failed registration attempt for {Email}. Errors: {Errors}", registerDto.Email, errors);
                 return Result.Failure(errors, statusCode: StatusCodes.Status400BadRequest);
             }
-
-            var assignedRole = string.IsNullOrWhiteSpace(registerDto.Role) ? "Patient" : registerDto.Role.Trim();
 
             var roleResult = await _userManager.AddToRoleAsync(user, assignedRole);
 
@@ -57,32 +61,20 @@ namespace Service
                 return Result.Failure(errors, statusCode: StatusCodes.Status400BadRequest);
             }
 
-            var isDoctor = string.Equals(assignedRole, "Doctor", StringComparison.OrdinalIgnoreCase);
-
-            var userProfileDto = _mapper.Map<UserProfileCreationDto>(registerDto);
-            userProfileDto.Id = user.Id;
-            userProfileDto.Role = assignedRole;
-            
-            var userProfileCreated = await _usersClient.CreateUserProfileAsync(userProfileDto);
-
-            DoctorProfileCreationDto? doctorProfileDto = null;
-            var doctorProfileCreated = true;
-
-            if (isDoctor)
+            await _publishEndpoint.Publish(new UserRegisteredEvent
             {
-                doctorProfileDto = _mapper.Map<DoctorProfileCreationDto>(registerDto);
-                doctorProfileDto.UserId = user.Id;
-                doctorProfileCreated = await _servicesClient.CreateDoctorProfileAsync(doctorProfileDto);
-            }
+                UserId = user.Id,
+                Email = registerDto.Email ?? string.Empty,
+                FirstName = registerDto.FirstName,
+                LastName = registerDto.LastName,
+                UserName = registerDto.UserName,
+                Role = assignedRole,
+                Specialty = isDoctor ? registerDto.Specialty : null,
+                RoomNumber = isDoctor ? registerDto.RoomNumber : null,
+                AppointmentDuration = isDoctor ? registerDto.AppointmentDuration : null
+            });
 
-            if (!userProfileCreated || !doctorProfileCreated)
-            {
-                await RollbackRegistrationAsync(user, isDoctor, userProfileCreated, doctorProfileCreated, registerDto.Email);
-
-                return Result.Failure($"Failed to create profile (UserProfile: {userProfileCreated}, DoctorProfile: {doctorProfileCreated}).", statusCode: StatusCodes.Status502BadGateway);
-            }
-
-            _logger.LogInformation("User successfully registered: {Email} with role {Role} (IsDoctor: {IsDoctor})", registerDto.Email, assignedRole, isDoctor);
+            _logger.LogInformation("User successfully registered and UserRegisteredEvent published: {Email} with role {Role} (IsDoctor: {IsDoctor})", registerDto.Email, assignedRole, isDoctor);
 
             return Result.Success(statusCode: StatusCodes.Status201Created);
         }
@@ -140,31 +132,6 @@ namespace Service
             var accessToken = new JwtSecurityTokenHandler().WriteToken(tokenOptions);
 
             return Result<TokenDto>.Success(new TokenDto { AccessToken = accessToken }, statusCode: StatusCodes.Status200OK);
-        }
-
-        private async Task RollbackRegistrationAsync(User user, bool isDoctor, bool userProfileCreated, bool doctorProfileCreated, string email)
-        {
-            if (Guid.TryParse(user.Id, out var userGuid))
-            {
-                if (userProfileCreated)
-                {
-                    await _usersClient.DeleteUserProfileAsync(userGuid);
-                }
-
-                if (isDoctor && doctorProfileCreated)
-                {
-                    await _servicesClient.DeleteDoctorProfileAsync(userGuid);
-                }
-            }
-            else
-            {
-                _logger.LogWarning("Could not parse User.Id '{UserId}' as Guid during rollback for {Email}", user.Id, email);
-            }
-
-            await _userManager.DeleteAsync(user);
-
-            _logger.LogError("Profile creation failed for {Email} (IsDoctor: {IsDoctor}, UserProfile: {UserCreated}, DoctorProfile: {DoctorCreated}). Rolled back created instances for {Id}.",
-                email, isDoctor, userProfileCreated, doctorProfileCreated, user.Id);
         }
     }
 }

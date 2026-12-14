@@ -53,3 +53,8 @@ obj/
 **/uploads/
 
 **/appsettings.Development.json
+
+# Visual Studio temporary backup files
+*.Backup.tmp
+*.Backup*
+*.tmp

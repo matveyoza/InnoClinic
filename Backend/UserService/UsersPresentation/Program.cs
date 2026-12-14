@@ -15,6 +15,8 @@ builder.Services.ConfigureJwt();
 
 builder.Services.ConfigureCors(builder.Configuration);
 
+builder.Services.ConfigureMassTransit();
+
 builder.Services.ConfigureSqlContext();
 
 builder.Services.ConfigureService();

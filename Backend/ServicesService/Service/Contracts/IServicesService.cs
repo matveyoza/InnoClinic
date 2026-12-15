@@ -12,6 +12,6 @@ namespace Service.Contracts
         Task<Result<IEnumerable<DoctorProfileDto>>> GetAllDoctorProfilesAsync(CancellationToken cancellationToken = default);
         Task<Result> CreateDoctorProfileAsync(CreateDoctorProfileDto dto, CancellationToken cancellationToken = default);
         Task<Result> DeleteDoctorAsync(Guid id, CancellationToken cancellationToken);
-        Task<Result> DeleteTimeSegmentAsync(Guid id, ClaimsPrincipal? user = null, CancellationToken cancellationToken = default);
+        Task<Result> DeleteTimeSegmentAsync(Guid id, CancellationToken cancellationToken = default);
     }
 }

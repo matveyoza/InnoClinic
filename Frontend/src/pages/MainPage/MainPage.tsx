@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useLoaderData, useRevalidator, useNavigation } from 'react-router-dom';
 import { appointmentApi } from '../../api/axios';
-import { rebookAppointmentGrpc } from '../../api/appointmentGrpc';
 import { RpcError } from '@protobuf-ts/runtime-rpc';
 import { AppointmentsHeader } from '../../components/Appointments/AppointmentsHeader';
 import { AppointmentsList } from '../../components/Appointments/AppointmentsList';
@@ -95,7 +94,7 @@ export const MainPage = () => {
   ) => {
     setActionError(null);
     try {
-      await rebookAppointmentGrpc(oldAppointmentId, updatedAppointment);
+      await appointmentApi.post(`/rebook/${oldAppointmentId}`, updatedAppointment);
       toast.success('Appointment re-booked successfully');
       revalidator.revalidate();
     } catch (error: unknown) {

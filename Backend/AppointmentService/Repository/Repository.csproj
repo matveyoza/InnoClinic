@@ -8,6 +8,12 @@
 
   <ItemGroup>
     <PackageReference Include="AutoMapper" Version="17.0.0" />
+    <PackageReference Include="Google.Protobuf" Version="3.37.0" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
+    <PackageReference Include="Grpc.Tools" Version="2.86.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
     <PackageReference Include="Microsoft.AspNetCore.WebUtilities" Version="2.3.14" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.14" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14">
@@ -27,7 +33,12 @@
   </ItemGroup>
 
   <ItemGroup>
+	  <Protobuf Include="../../ServicesService/ServicesPresentation/Protos/time_segments.proto" GrpcServices="Client" Link="Protos\time_segments.proto" />
+  </ItemGroup>
+	
+  <ItemGroup>
     <Folder Include="Migrations\" />
+    <Folder Include="Protos\" />
   </ItemGroup>
 
 </Project>

@@ -1,9 +1,10 @@
 ﻿using AppointmentPresentation.Extensions;
+using InnoClinic.Shared.Constants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Service.Contracts;
-using InnoClinic.Shared.Constants;
 using Service.Shared.DataTransferObjects;
+using Service.Shared.Exceptions;
 
 namespace AppointmentPresentation.Controllers;
 
@@ -54,5 +55,37 @@ public class AppointmentsController : ControllerBase
     {
         await _appointmentService.DeleteAppointmentAsync(id, User.GetUserId(), User.GetRole(), cancellationToken);
         return NoContent();
+    }
+
+    [HttpPost("rebook/{id:guid}")]
+    [Authorize(Roles = $"{AppRoles.Patient},{AppRoles.Admin}")]
+    public async Task<IActionResult> RebookAppointment(Guid id, [FromBody] AppointmentForCreationDto appointmentDto, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var created = await _appointmentService.RebookAppointmentAsync(id, User.GetUserId(), User.GetRole(), User.GetUserName(), appointmentDto, cancellationToken);
+
+            return StatusCode(StatusCodes.Status201Created, created);
+        }
+        catch (NotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (ForbiddenException)
+        {
+            return Forbid();
+        }
+        catch (UnauthorizedException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
+        }
+        catch (BadRequestException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
     }
 }

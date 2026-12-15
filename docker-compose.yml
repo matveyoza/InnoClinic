@@ -72,6 +72,7 @@ services:
       RABBITMQ_HOST: "rabbitmq"
       RABBITMQ_USER: "${RABBITMQ_USER}"
       RABBITMQ_PASS: "${RABBITMQ_PASS}"
+      ServiceUrls__ServicesServiceUrl: "http://services:8081"
     depends_on:
       sqlserver:
         condition: service_healthy
@@ -84,7 +85,7 @@ services:
       dockerfile: Backend/ServicesService/ServicesPresentation/Dockerfile
     environment:
       ASPNETCORE_ENVIRONMENT: "Development"
-      ASPNETCORE_URLS: "http://+:8080"
+      ASPNETCORE_URLS: "http://+:8080;http://+:8081"
       SERVICES_DB_CONNECTION: "${SERVICES_DB_CONNECTION}"
       JWT_SECRET_KEY: "${JWT_SECRET_KEY}"
       JWT_VALID_ISSUER: "${JWT_VALID_ISSUER}"

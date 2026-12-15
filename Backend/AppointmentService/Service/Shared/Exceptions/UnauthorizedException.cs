@@ -1,4 +1,6 @@
-﻿namespace Service.Shared.Exceptions
+﻿using System;
+
+namespace Service.Shared.Exceptions
 {
     public class UnauthorizedException : Exception
     {

@@ -1,12 +1,13 @@
 using AppointmentPresentation.Extensions;
-using AppointmentPresentation.Grpc;
 using AppointmentPresentation.Middleware;
 using AppointmentPresentation.Options;
 using DotNetEnv;
 using FluentValidation;
 using FluentValidation.AspNetCore;
+using InnoClinic.Grpc.TimeSegments;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Options;
+using Service.Clients;
 using Service.Constants;
 using Service.Contracts;
 using Service.Handlers;
@@ -44,12 +45,16 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddTransient<ForwardAuthorizationHandler>();
 
 builder.Services
-    .AddHttpClient<IServicesTimeSegmentClient, ServicesTimeSegmentClient>((sp, client) =>
+    .AddGrpcClient<TimeSegmentsGrpc.TimeSegmentsGrpcClient>((sp, options) =>
     {
         var urls = sp.GetRequiredService<IOptions<ServiceUrlsOptions>>().Value;
-        client.BaseAddress = new Uri(urls.ServicesServiceUrl);
+        options.Address = new Uri(urls.ServicesServiceUrl);
     })
-    .AddHttpMessageHandler<ForwardAuthorizationHandler>();
+    .AddHttpMessageHandler<ForwardAuthorizationHandler>()
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+    {
+        EnableMultipleHttp2Connections = true
+    });
 
 builder.Services.AddAutoMapper(cfg =>
 {
@@ -59,12 +64,12 @@ builder.Services.AddAutoMapper(cfg =>
 builder.Services.ConfigureRepository();
 builder.Services.ConfigureService();
 
+builder.Services.AddScoped<IServicesTimeSegmentClient, ServicesTimeSegmentClient>();
+
 builder.Services.AddControllers().AddJsonOptions(options =>
 {
     options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
 });
-builder.Services.AddGrpc();
-
 builder.Services.AddFluentValidationAutoValidation();
 builder.Services.AddValidatorsFromAssembly(typeof(AppointmentForCreationDtoValidator).Assembly);
 
@@ -76,12 +81,9 @@ app.UseHttpsRedirection();
 
 app.UseCors(AppConstants.CorsPolicy);
 
-app.UseGrpcWeb();
-
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
-app.MapGrpcService<AppointmentsGrpcService>().EnableGrpcWeb().RequireCors(AppConstants.CorsPolicy);
 
 app.Run();

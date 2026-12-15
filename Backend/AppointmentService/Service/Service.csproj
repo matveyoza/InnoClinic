@@ -17,4 +17,7 @@
     <ProjectReference Include="..\Entities\Entities.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+  	<Protobuf Include="..\..\AppointmentPresentation\Protos\time_segments.proto" GrpcServices="Client" Link="Protos\time_segments.proto" />
+  </ItemGroup>
 </Project>

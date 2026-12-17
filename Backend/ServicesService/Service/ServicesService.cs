@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Service.Contracts;
 using Service.Shared.DataTransferObjects;
-using System.Security.Claims;
 
 namespace Service
 {
@@ -16,12 +15,14 @@ namespace Service
         private readonly IServicesRepository _repository;
         private readonly IMapper _mapper;
         private readonly ILogger<ServicesService> _logger;
+        private readonly TimeProvider _timeProvider;
 
-        public ServicesService(IServicesRepository repository, IMapper mapper, ILogger<ServicesService> logger)
+        public ServicesService(IServicesRepository repository, IMapper mapper, ILogger<ServicesService> logger, TimeProvider timeProvider)
         {
             _repository = repository;
             _mapper = mapper;
             _logger = logger;
+            _timeProvider = timeProvider;
         }
 
         public async Task<Result<IEnumerable<BookedTimeSegmentDto>>> GetDoctorBookedSegmentsAsync(Guid doctorId, DateOnly? date = null, CancellationToken cancellationToken = default)
@@ -36,7 +37,7 @@ namespace Service
         public async Task<Result<BookedTimeSegmentDto>> BookTimeSegmentAsync(BookTimeSegmentDto dto, CancellationToken cancellationToken = default)
         {
             var appointmentStart = dto.Date.ToDateTime(dto.StartTime);
-            if (appointmentStart <= DateTime.Now)
+            if (appointmentStart <= _timeProvider.GetLocalNow().DateTime)
                 return Result<BookedTimeSegmentDto>.Failure("Cannot book a time segment in the past.", statusCode: StatusCodes.Status400BadRequest);
 
             var doctorProfile = await _repository.GetDoctorProfileByUserIdAsync(dto.DoctorId, cancellationToken);
@@ -107,7 +108,7 @@ namespace Service
             return Result.Success(statusCode: StatusCodes.Status204NoContent);
         }
 
-        public async Task<Result> DeleteTimeSegmentAsync(Guid id, ClaimsPrincipal? user = null, CancellationToken cancellationToken = default)
+        public async Task<Result> DeleteTimeSegmentAsync(Guid id, CancellationToken cancellationToken = default)
         {
             var deleted = await _repository.DeleteTimeSegmentAsync(id, cancellationToken);
             if (!deleted)

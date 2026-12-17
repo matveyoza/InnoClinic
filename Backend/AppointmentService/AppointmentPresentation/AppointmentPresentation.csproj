@@ -27,8 +27,4 @@
 		<ProjectReference Include="..\Repository\Repository.csproj" />
 	</ItemGroup>
 
-	<ItemGroup>
-		<Protobuf Include="Protos\appointments.proto" GrpcServices="Server" />
-	</ItemGroup>
-
 </Project>

@@ -28,17 +28,6 @@ namespace ServicesPresentation.Controllers
             return StatusCode(segments.StatusCode, segments.Value);
         }
 
-        [HttpPost("time-segments")]
-        [Authorize(Roles = $"{AppRoles.Admin},{AppRoles.Patient}")]
-        public async Task<IActionResult> BookSegment([FromBody] BookTimeSegmentDto dto, CancellationToken cancellationToken)
-        {
-            var result = await _servicesService.BookTimeSegmentAsync(dto, cancellationToken);
-            if (!result.IsSuccess)
-                return StatusCode(result.StatusCode, result.ErrorMessage);
-
-            return StatusCode(result.StatusCode, result.Value);
-        }
-
         [HttpGet("doctor-profiles")]
         [Authorize]
         public async Task<IActionResult> GetDoctorProfiles(CancellationToken cancellationToken)
@@ -48,17 +37,6 @@ namespace ServicesPresentation.Controllers
                 return StatusCode(profiles.StatusCode, profiles.ErrorMessage);
 
             return StatusCode(profiles.StatusCode, profiles.Value);
-        }
-
-        [Authorize(Roles = $"{AppRoles.Patient},{AppRoles.Admin}")]
-        [HttpDelete("time-segments/{id:guid}")]
-        public async Task<IActionResult> DeleteTimeSegment(Guid id, CancellationToken cancellationToken)
-        {
-            var result = await _servicesService.DeleteTimeSegmentAsync(id, User, cancellationToken);
-            if (!result.IsSuccess)
-                return StatusCode(result.StatusCode, result.ErrorMessage);
-
-            return StatusCode(result.StatusCode);
         }
     }
 }

@@ -178,9 +178,7 @@ namespace Service
             try
             {
                 if (existingAppointment.TimeSegmentId.HasValue && existingAppointment.TimeSegmentId.Value != Guid.Empty)
-                {
                     await _servicesClient.DeleteSlotAsync(existingAppointment.TimeSegmentId.Value, cancellationToken);
-                }
 
                 await _repository.DeleteAppointmentAsync(existingAppointment, cancellationToken);
             }

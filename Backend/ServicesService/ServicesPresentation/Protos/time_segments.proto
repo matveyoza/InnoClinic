@@ -1,0 +1,26 @@
+﻿syntax = "proto3";
+
+option csharp_namespace = "InnoClinic.Grpc.TimeSegments";
+
+package time_segments;
+
+service TimeSegmentsGrpc {
+  rpc BookTimeSegment (BookTimeSegmentGrpcRequest) returns (BookTimeSegmentGrpcResponse);
+  rpc DeleteTimeSegment (DeleteTimeSegmentGrpcRequest) returns (DeleteTimeSegmentGrpcResponse);
+}
+
+message BookTimeSegmentGrpcRequest {
+  string doctor_id = 1;
+  string date = 2;
+  string start_time = 3;
+}
+
+message BookTimeSegmentGrpcResponse {
+  string id = 1;
+}
+
+message DeleteTimeSegmentGrpcRequest {
+  string id = 1;
+}
+
+message DeleteTimeSegmentGrpcResponse {}

@@ -61,31 +61,8 @@ public class AppointmentsController : ControllerBase
     [Authorize(Roles = $"{AppRoles.Patient},{AppRoles.Admin}")]
     public async Task<IActionResult> RebookAppointment(Guid id, [FromBody] AppointmentForCreationDto appointmentDto, CancellationToken cancellationToken)
     {
-        try
-        {
-            var created = await _appointmentService.RebookAppointmentAsync(id, User.GetUserId(), User.GetRole(), User.GetUserName(), appointmentDto, cancellationToken);
+        var created = await _appointmentService.RebookAppointmentAsync(id, User.GetUserId(), User.GetRole(), User.GetUserName(), appointmentDto, cancellationToken);
 
-            return StatusCode(StatusCodes.Status201Created, created);
-        }
-        catch (NotFoundException ex)
-        {
-            return NotFound(new { message = ex.Message });
-        }
-        catch (ForbiddenException)
-        {
-            return Forbid();
-        }
-        catch (UnauthorizedException ex)
-        {
-            return Unauthorized(new { message = ex.Message });
-        }
-        catch (BadRequestException ex)
-        {
-            return BadRequest(new { message = ex.Message });
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Conflict(new { message = ex.Message });
-        }
+        return StatusCode(StatusCodes.Status201Created, created);
     }
 }

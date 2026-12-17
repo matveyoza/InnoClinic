@@ -22,7 +22,7 @@ namespace Service.Clients
                     },
                     cancellationToken: cancellationToken);
 
-                if (string.IsNullOrWhiteSpace(response.Id) || !Guid.TryParse(response.Id, out var segmentId))
+                if (!Guid.TryParse(response.Id, out var segmentId))
                 {
                     throw new InvalidOperationException("ServicesService returned an empty or invalid time segment response.");
                 }

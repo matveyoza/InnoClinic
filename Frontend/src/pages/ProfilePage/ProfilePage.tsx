@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import axios, { AxiosError } from 'axios';
 import toast from 'react-hot-toast';
 import { Layout } from '../../Layouts/Layout';
+import { FormInput } from '../../components/UI/FormInput';
 import { userApi } from '../../api/axios';
 import { useUserStore } from '../../store/useUser';
 import type { User } from '../../types/user';
@@ -20,9 +21,6 @@ export const ProfilePage = () => {
     const navigate = useNavigate();
     const user = useUserStore((state) => state.user);
     const setUser = useUserStore((state) => state.setUser);
-    const hasRole = useUserStore((state) => state.hasRole);
-
-    const isPatient = hasRole('Patient');
 
     const [isEditing, setIsEditing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
@@ -48,13 +46,11 @@ export const ProfilePage = () => {
         }
     }, [user]);
 
-    if (!user || !isPatient) {
-        return <Navigate to="/" replace />;
+    if (!user) {
+        return null;
     }
 
-    const displayRoles = Array.isArray(user.roles)
-        ? user.roles.join(', ')
-        : user.roles;
+    const displayRoles = Array.isArray(user.roles) ? user.roles.join(', ') : user.roles;
 
     const handleChange = (field: keyof ProfileFormState, value: string) => {
         setFormData((prev) => ({ ...prev, [field]: value }));
@@ -93,20 +89,15 @@ export const ProfilePage = () => {
 
             const response = await userApi.put<User>('/current', payload);
 
-            const updatedUser: User = response.data
-                ? { ...user, ...response.data }
-                : { ...user, ...payload };
+            const updatedUser: User = response.data ? { ...user, ...response.data } : { ...user, ...payload };
 
             setUser(updatedUser);
             toast.success('Profile updated successfully');
             setIsEditing(false);
         } catch (err: unknown) {
-            const axiosError = axios.isAxiosError<{ message?: string }>(err)
-                ? (err as AxiosError<{ message?: string }>)
-                : null;
+            const axiosError = axios.isAxiosError<{ message?: string }>(err) ? (err as AxiosError<{ message?: string }>) : null;
 
-            const message =
-                axiosError?.response?.data?.message || 'Failed to update profile.';
+            const message = axiosError?.response?.data?.message || 'Failed to update profile.';
             setError(message);
             toast.error(message);
         } finally {
@@ -122,7 +113,7 @@ export const ProfilePage = () => {
                 <h1 className="text-2xl font-bold text-slate-900">My Profile</h1>
                 <button
                     type="button"
-                    onClick={() => navigate('/')}
+                    onClick={() => navigate('/main')}
                     className="text-sm font-medium text-emerald-700 hover:text-emerald-800 cursor-pointer"
                 >
                     ← Back to Dashboard
@@ -172,79 +163,55 @@ export const ProfilePage = () => {
 
                 <form onSubmit={handleSubmit} className="mt-6 space-y-5">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                        <div>
-                            <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1.5">
-                                Username
-                            </label>
-                            <input
-                                type="text"
-                                value={formData.userName}
-                                disabled={!isEditing || isSaving}
-                                onChange={(e) => handleChange('userName', e.target.value)}
-                                required
-                                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-800 disabled:bg-slate-50 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-                            />
-                        </div>
+                        <FormInput
+                            label="Username"
+                            type="text"
+                            value={formData.userName}
+                            disabled={!isEditing || isSaving}
+                            onChange={(e) => handleChange('userName', e.target.value)}
+                            required
+                        />
 
-                        <div>
-                            <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1.5">
-                                Email Address
-                            </label>
-                            <input
-                                type="email"
-                                value={formData.email}
-                                disabled={!isEditing || isSaving}
-                                onChange={(e) => handleChange('email', e.target.value)}
-                                required
-                                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-800 disabled:bg-slate-50 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-                            />
-                        </div>
+                        <FormInput
+                            label="Email Address"
+                            type="email"
+                            value={formData.email}
+                            disabled={!isEditing || isSaving}
+                            onChange={(e) => handleChange('email', e.target.value)}
+                            required
+                        />
 
-                        <div>
-                            <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1.5">
-                                First Name
-                            </label>
-                            <input
-                                type="text"
-                                value={formData.firstName}
-                                disabled={!isEditing || isSaving}
-                                placeholder={isEditing ? 'Enter your first name' : 'Not specified'}
-                                onChange={(e) => handleChange('firstName', e.target.value)}
-                                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-800 disabled:bg-slate-50 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-                            />
-                        </div>
+                        <FormInput
+                            label="First Name"
+                            type="text"
+                            value={formData.firstName}
+                            disabled={!isEditing || isSaving}
+                            placeholder={isEditing ? 'Enter your first name' : 'Not specified'}
+                            onChange={(e) => handleChange('firstName', e.target.value)}
+                        />
 
-                        <div>
-                            <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1.5">
-                                Last Name
-                            </label>
-                            <input
-                                type="text"
-                                value={formData.lastName}
-                                disabled={!isEditing || isSaving}
-                                placeholder={isEditing ? 'Enter your last name' : 'Not specified'}
-                                onChange={(e) => handleChange('lastName', e.target.value)}
-                                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-800 disabled:bg-slate-50 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-                            />
-                        </div>
+                        <FormInput
+                            label="Last Name"
+                            type="text"
+                            value={formData.lastName}
+                            disabled={!isEditing || isSaving}
+                            placeholder={isEditing ? 'Enter your last name' : 'Not specified'}
+                            onChange={(e) => handleChange('lastName', e.target.value)}
+                        />
 
-                        <div className="md:col-span-2">
-                            <label className="block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1.5">
-                                Avatar URL
-                            </label>
-                            <input
-                                type="url"
-                                value={formData.avatarUrl}
-                                disabled={!isEditing || isSaving}
-                                placeholder={
-                                    isEditing
-                                        ? 'https://example.com/avatar.jpg'
-                                        : 'Using default avatar'
-                                }
-                                onChange={(e) => handleChange('avatarUrl', e.target.value)}
-                                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-800 disabled:bg-slate-50 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-                            />
-                        </div>
+                        <FormInput
+                            label="Avatar URL"
+                            type="url"
+                            containerClassName="md:col-span-2"
+                            value={formData.avatarUrl}
+                            disabled={!isEditing || isSaving}
+                            placeholder={
+                                isEditing
+                                    ? 'https://example.com/avatar.jpg'
+                                    : 'Using default avatar'
+                            }
+                            onChange={(e) => handleChange('avatarUrl', e.target.value)}
+                        />
                     </div>
 
                     {isEditing && (

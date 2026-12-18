@@ -1,46 +1,65 @@
+import { useEffect, useState } from "react";
 import { Outlet, Navigate } from "react-router-dom";
 import { useAuthStore } from "../store/useAuth";
-import { useEffect } from "react";
-import { userApi } from "../api/axios";
 import { useUserStore } from "../store/useUser";
+import { userApi } from "../api/axios";
 import type { UserRole } from "../types/user";
 
 interface ProtectedRouteProps {
-  allowedRoles?: UserRole[];
+    allowedRoles?: UserRole[];
+    redirectTo?: string;
 }
 
-export const ProtectedRoute = ({ allowedRoles }: ProtectedRouteProps) => {
-    const isAuthenticated = useAuthStore(state => state.isAuthenticated);
-    const loading = useAuthStore(state => state.loading);
-    const setIsAuthenticated = useAuthStore(state => state.setIsAuthenticated);
-    const setLoading = useAuthStore(state => state.setLoading);
-    const setUser = useUserStore(state => state.setUser);
+export const ProtectedRoute = ({allowedRoles, redirectTo = "/main",}: ProtectedRouteProps) => {
+    const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+    const loading = useAuthStore((state) => state.loading);
+    const setIsAuthenticated = useAuthStore((state) => state.setIsAuthenticated);
+    const setLoading = useAuthStore((state) => state.setLoading);
 
-    const user = useUserStore(state => state.user);
+    const user = useUserStore((state) => state.user);
+    const setUser = useUserStore((state) => state.setUser);
+    const hasRole = useUserStore((state) => state.hasRole);
+
+    const [isChecking, setIsChecking] = useState(() => !user);
 
     useEffect(() => {
         if (isAuthenticated && user) {
             setLoading(false);
+            setIsChecking(false);
             return;
         }
 
+        let isMounted = true;
+
         const checkAuthStatus = async () => {
+            setIsChecking(true);
             try {
-                const userResponse = await userApi.get('/current');
+                const userResponse = await userApi.get("/current");
+                if (!isMounted)
+                    return;
                 setUser(userResponse.data);
                 setIsAuthenticated(true);
-            } catch (error) {
+            } catch {
+                if (!isMounted)
+                    return;
                 setIsAuthenticated(false);
                 setUser(null);
             } finally {
-                setLoading(false);
+                if (isMounted) {
+                    setLoading(false);
+                    setIsChecking(false);
+                }
             }
         };
 
         checkAuthStatus();
-    }, [setIsAuthenticated, setLoading, setUser, isAuthenticated, user]);
 
-    if (loading) {
+        return () => {
+            isMounted = false;
+        };
+    }, [isAuthenticated, user, setIsAuthenticated, setLoading, setUser]);
+
+    if (loading || isChecking) {
         return (
             <div className="min-h-screen flex items-center justify-center bg-slate-50">
                 <div className="text-slate-500 font-medium animate-pulse">
@@ -54,8 +73,8 @@ export const ProtectedRoute = ({ allowedRoles }: ProtectedRouteProps) => {
         return <Navigate to="/login" replace />;
     }
 
-    if (allowedRoles && !user.roles.some((role) => allowedRoles.includes(role))) {
-        return <Navigate to="/main" replace />;
+    if (allowedRoles && allowedRoles.length > 0 && !hasRole(allowedRoles)) {
+        return <Navigate to={redirectTo} replace />;
     }
 
     return <Outlet />;

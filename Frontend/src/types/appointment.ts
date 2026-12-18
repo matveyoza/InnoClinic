@@ -12,7 +12,7 @@ export interface Appointment {
     doctorAvatarUrl?: string | null;
     date: string;
     time: string;
-    room: number;
+    room: number | null;
     status: AppointmentStatus;
     documents?: AppointmentDocument[];
     createdAtUtc?: string; 

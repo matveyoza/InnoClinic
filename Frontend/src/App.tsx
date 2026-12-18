@@ -5,6 +5,7 @@ import { ProtectedRoute } from "./components/ProtectedRoute";
 import { GlobalError } from "./components/GlobalError";
 import { SignUpPage } from "./pages/SignUpPage/SignUpPage";
 import { RootLayout } from "./Layouts/RootLayout";
+import { ProfilePage } from "./pages/ProfilePage/ProfilePage";
 
 const router = createBrowserRouter([
     {
@@ -26,6 +27,10 @@ const router = createBrowserRouter([
                         path: "/main",
                         element: <MainPage />,
                         loader: mainPageLoader,
+                    },
+                    {
+                        path: "/profile",
+                        element: <ProfilePage />,
                     }
                 ]
             },

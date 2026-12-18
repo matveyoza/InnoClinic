@@ -3,5 +3,4 @@ export interface BookedTimeSegmentDto {
   doctorId: string;
   date: string;
   startTime: string;
-  endTime: string;
 }

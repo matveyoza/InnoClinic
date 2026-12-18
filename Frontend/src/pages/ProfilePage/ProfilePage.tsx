@@ -91,7 +91,6 @@ export const ProfilePage = () => {
                 avatarUrl: formData.avatarUrl.trim() || undefined,
             };
 
-            // Adjust endpoint path ('/current' or `/${user.id}`) to match UsersPresentation controller
             const response = await userApi.put<User>('/current', payload);
 
             const updatedUser: User = response.data
@@ -131,7 +130,6 @@ export const ProfilePage = () => {
             </div>
 
             <div className="mt-4.5 bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-                {/* Top Header: Avatar + Summary + Edit Toggle */}
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-slate-100">
                     <div className="flex items-center gap-4">
                         <img
@@ -172,7 +170,6 @@ export const ProfilePage = () => {
                     </div>
                 )}
 
-                {/* Profile Form */}
                 <form onSubmit={handleSubmit} className="mt-6 space-y-5">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                         <div>

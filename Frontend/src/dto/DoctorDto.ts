@@ -1,5 +1,6 @@
 export interface DoctorDto {
   id: string;
+  userId?: string;
   firstName: string;
   lastName: string;
   userName: string;
@@ -7,4 +8,5 @@ export interface DoctorDto {
   specialty: string;
   roomNumber: number;
   avatarUrl?: string | null;
+  appointmentDuration: number;
 }

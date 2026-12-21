@@ -1,20 +1,34 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import type { User } from '../../types/user';
 import guestAvatar from '../../assets/images/guest.jpg';
 import { logout } from '../../services/authService';
 import { SettingsModal } from '../Modals/SettingsModal';
+import { useUserStore } from '../../store/useUser';
 
 interface UserDropdownProps {
     user: User | null;
 }
 
 export const UserDropdown = ({ user }: UserDropdownProps) => {
+    const navigate = useNavigate();
+    const hasRole = useUserStore((state) => state.hasRole);
+
     const [isOpen, setIsOpen] = useState<boolean>(false);
     const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
 
-    const displayRole = Array.isArray(user?.roles) 
-        ? user.roles.join(', ') 
+    const isPatient = hasRole('Patient');
+
+    const displayRole = Array.isArray(user?.roles)
+        ? user.roles.join(', ')
         : (user?.roles ?? 'Guest');
+
+    const handleOpenProfile = () => {
+        setIsOpen(false);
+        if (isPatient) {
+            navigate('/profile');
+        }
+    };
 
     const handleOpenSettings = () => {
         setIsOpen(false);
@@ -41,15 +55,24 @@ export const UserDropdown = ({ user }: UserDropdownProps) => {
                 {isOpen && (
                     <div className="absolute right-0 top-full bg-white shadow-lg rounded-lg p-3 w-40 border border-slate-100 z-20">
                         <div className="mb-1">
-                            <strong className="block text-slate-800 text-sm">{user?.userName}</strong>
-                            <small className="block text-slate-500 text-xs">{displayRole}</small>
+                            <strong className="block text-slate-800 text-sm truncate">
+                                {user?.userName}
+                            </strong>
+                            <small className="block text-slate-500 text-xs">
+                                {displayRole}
+                            </small>
                         </div>
 
                         <hr className="my-2 border-slate-100" />
 
-                        <button className="block w-full text-left px-2 py-1.5 text-sm text-slate-700 hover:bg-slate-50 rounded cursor-pointer">
-                            Profile
-                        </button>
+                        {isPatient && (
+                            <button
+                                onClick={handleOpenProfile}
+                                className="block w-full text-left px-2 py-1.5 text-sm text-slate-700 hover:bg-slate-50 rounded cursor-pointer"
+                            >
+                                Profile
+                            </button>
+                        )}
                         <button
                             className="block w-full text-left px-2 py-1.5 text-sm text-slate-700 hover:bg-slate-50 rounded cursor-pointer"
                             onClick={handleOpenSettings}
@@ -66,9 +89,9 @@ export const UserDropdown = ({ user }: UserDropdownProps) => {
                 )}
             </div>
 
-            <SettingsModal 
-                isOpen={isSettingsOpen} 
-                onClose={() => setIsSettingsOpen(false)} 
+            <SettingsModal
+                isOpen={isSettingsOpen}
+                onClose={() => setIsSettingsOpen(false)}
             />
         </div>
     );
